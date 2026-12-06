@@ -913,71 +913,15 @@ def back_kb(callback: str = "back_main") -> InlineKeyboardMarkup:
     )
 
 def admin_kb() -> InlineKeyboardMarkup:
-    status = db_query("SELECT value FROM settings WHERE key='bot_status'", fetchone=True)
-    status_val = status[0] if status else 'ON'
-    vip_status = db_query("SELECT value FROM settings WHERE key='vip_status'", fetchone=True)
-    vip_val = vip_status[0] if vip_status else 'OFF'
-    
-    kb = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="📊 Bot Statistics", callback_data="admin_view_stats", style="primary")],
-        [InlineKeyboardButton(text="👥 User Control Panel", callback_data="admin_user_control_start", style="primary")],
-        [InlineKeyboardButton(text="💳 All Transactions", callback_data="admin_transactions_0", style="primary"), InlineKeyboardButton(text="🧾 Pending Orders", callback_data="admin_pending_orders_0", style="primary")],
-        [
-            InlineKeyboardButton(text="➕ Add Product", callback_data="admin_add_prod", style="primary"),
-            InlineKeyboardButton(text="📦 Manage Products", callback_data="admin_manage_prods", style="primary")
-        ],
-        [InlineKeyboardButton(text="📥 Bulk Add Products (CSV)", callback_data="admin_bulk_products", style="success")
-        ],
-        [InlineKeyboardButton(text="🗂 Categories", callback_data="admin_categories", style="primary"), InlineKeyboardButton(text="📋 Plans / PID Products", callback_data="admin_manage_prods", style="primary")],
-        [InlineKeyboardButton(text="🔌 AdminShops API Settings", callback_data="admin_reseller_api", style="primary")],
-        [
-            InlineKeyboardButton(text="👑 Reseller Mgmt", callback_data="admin_reseller_menu", style="primary")
-        ],
-        [
-            InlineKeyboardButton(text="🎟 Create Coupon", callback_data="admin_create_coupon", style="primary"),
-            InlineKeyboardButton(text="📢 Broadcast", callback_data="admin_broadcast_btn", style="primary")
-        ],
-        [
-            InlineKeyboardButton(text="🎫 View Tickets", callback_data="admin_view_tickets", style="primary"),
-            InlineKeyboardButton(text="📹 Tutorial Video", callback_data="admin_set_video", style="primary")
-        ],
-        [
-            InlineKeyboardButton(text="🎨 Edit All Emojis", callback_data="admin_edit_emojis", style="primary")
-        ],
-        [
-            InlineKeyboardButton(text="💳 Payment Gateway Setup", callback_data="admin_setup_devendra", style="primary"),
-        ],
-        [
-            InlineKeyboardButton(text="✏️ Edit UI Texts", callback_data="admin_edit_ui_menu", style="primary"),
-            InlineKeyboardButton(text="📝 Edit Reseller Price", callback_data="admin_edit_reseller_price", style="primary")
-        ],
-        [
-            InlineKeyboardButton(text="💰 Reseller Fee", callback_data="admin_set_reseller_fee", style="primary"),
-            InlineKeyboardButton(text="💳 Min Balance", callback_data="admin_set_reseller_min", style="primary")
-        ],
-        [
-            InlineKeyboardButton(text="📞 Set Support Links", callback_data="admin_set_support_links", style="primary"),
-            InlineKeyboardButton(text="🎨 Set Category Emojis", callback_data="admin_set_category_emojis", style="primary")
-        ],
-        [
-            InlineKeyboardButton(text="🖼 Set Panel Emojis", callback_data="admin_set_panel_emojis", style="primary")
-        ],
-        [
-            InlineKeyboardButton(
-                text=f"Bot Status: {status_val} {'🟢' if status_val == 'ON' else '🔴'}",
-                callback_data="admin_toggle_bot",
-                style="success" if status_val == 'ON' else "danger"
-            )
-        ],
-        [
-            InlineKeyboardButton(
-                text=f"VIP System: {vip_val} {'🟢' if vip_val == 'ON' else '🔴'}",
-                callback_data="admin_toggle_vip_sys",
-                style="success" if vip_val == 'ON' else "danger"
-            )
-        ]
+    """Minimal admin home: only the management tools requested for Devendra."""
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="👥 User Management", callback_data="admin_user_control_start", style="primary")],
+        [InlineKeyboardButton(text="💳 Transactions", callback_data="admin_transactions_0", style="primary"),
+         InlineKeyboardButton(text="🧾 Pending Orders", callback_data="admin_pending_orders_0", style="primary")],
+        [InlineKeyboardButton(text="➕ Add Product", callback_data="admin_add_prod", style="success")],
+        [InlineKeyboardButton(text="📢 Broadcast", callback_data="admin_broadcast_btn", style="primary")],
+        [InlineKeyboardButton(text="👑 Reseller Management", callback_data="admin_reseller_menu", style="primary")],
     ])
-    return kb
 
 def admin_back_kb() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[[
@@ -1954,16 +1898,17 @@ async def show_products_for_panel(call: CallbackQuery, prods: List[Tuple], heade
         stock = stock or 0
         normal_price = safe_float(normal_price)
         reseller_price = safe_float(reseller_price)
-        base_price = (reseller_price if reseller_price > 0 else normal_price) if is_reseller else normal_price
+        reseller_price_missing = is_reseller and reseller_price <= 0
+        base_price = reseller_price if is_reseller else normal_price
         if is_vip: display_price = base_price - (base_price * (VIP_DISCOUNT_PERCENTAGE / 100))
         else: display_price = base_price
         # API-only: local stock is intentionally ignored.
-        api_ready = product_api_ready(product_pid, duration_string)
-        stock_status = "✅ Available" if api_ready else "❌ Currently Unavailable"
+        api_ready = product_api_ready(product_pid, duration_string) and not reseller_price_missing
+        stock_status = ("⚠️ Reseller price not set" if reseller_price_missing else ("✅ Available" if api_ready else "❌ Currently Unavailable"))
         text += f"{get_emoji('product_store')} ⏱ <b>Validity: {package_name}</b>\n"
         if is_reseller or is_vip:
             text += f"💰 Regular Price: <s>{fmt_curr(normal_price)}</s>\n"
-            if is_reseller and not is_vip: text += f"👑 <b>Reseller Price: {fmt_curr(display_price)}</b>\n"
+            if is_reseller and not is_vip: text += f"👑 <b>Reseller Price: {fmt_curr(display_price) if not reseller_price_missing else 'Not Set'}</b>\n"
             elif is_vip and not is_reseller: text += f"🌟 <b>VIP Price: {fmt_curr(display_price)}</b>\n"
             else: text += f"👑🌟 <b>Super Price: {fmt_curr(display_price)}</b>\n"
         else: text += f"💰 Price: {fmt_curr(normal_price)}\n"
@@ -1972,7 +1917,8 @@ async def show_products_for_panel(call: CallbackQuery, prods: List[Tuple], heade
             # Every order is fulfilled by AdminShops; local stock is never considered.
             kb.inline_keyboard.append([InlineKeyboardButton(text=f"Buy {package_name} - {fmt_curr(display_price)}", callback_data=f"buy_{prod_id}", icon_custom_emoji_id=get_emoji_icon("product_store"), style="success")])
         else:
-            kb.inline_keyboard.append([InlineKeyboardButton(text=f"❌ {package_name} (Out of Stock)", callback_data="ignore_stock_click", style="danger")])
+            unavailable_label = f"{package_name} (Reseller price not set)" if reseller_price_missing else f"{package_name} (Unavailable)"
+            kb.inline_keyboard.append([InlineKeyboardButton(text=f"⚠️ {unavailable_label}", callback_data="ignore_stock_click", style="danger")])
     text += f"{get_emoji('point_down')} <b>Select package below to instantly purchase:</b>"
     kb.inline_keyboard.append([InlineKeyboardButton(text="BACK TO PANELS", callback_data="menu_shop", icon_custom_emoji_id=get_emoji_icon("back"), style="danger")])
     await call.message.edit_text(text, reply_markup=kb, parse_mode='HTML')
@@ -1994,7 +1940,9 @@ async def process_buy(call: CallbackQuery, state: FSMContext):
     if not product_api_ready(prod[10], prod[11]):
         return await call.answer("This product is currently unavailable. Please try again later.", show_alert=True)
     normal_price = safe_float(prod[1]); reseller_price = safe_float(prod[7])
-    base_price = (reseller_price if reseller_price > 0 else normal_price) if bool(user[1]) else normal_price
+    if bool(user[1]) and reseller_price <= 0:
+        return await call.answer("Reseller price is not set for this plan. Please contact admin.", show_alert=True)
+    base_price = reseller_price if bool(user[1]) else normal_price
     final_price = base_price * (1 - VIP_DISCOUNT_PERCENTAGE / 100) if bool(user[3]) else base_price
     if not math.isfinite(final_price) or final_price <= 0:
         return await call.answer("This product is currently unavailable.", show_alert=True)
@@ -3011,9 +2959,10 @@ async def bulk_products_import(m: Message, state: FSMContext):
 
     data = await state.get_data()
     category = data.get("bulk_category")
-    if category not in FIXED_CATEGORIES:
+    category_row = db_query("SELECT name FROM categories WHERE name=?", (category,), fetchone=True) if category else None
+    if not category_row:
         await state.clear()
-        await m.answer("❌ Category session expired. Start bulk import again.")
+        await m.answer("❌ Category session expired. Start Add Product again.")
         return
 
     conn = pg_connect()
@@ -3110,24 +3059,25 @@ async def admin_add_category_save(message: Message, state: FSMContext):
         return await message.answer("Could not save category. Please try again.")
     await state.clear()
     if back_to_product:
-        await message.answer(f"✅ Category <b>{html.escape(name)}</b> added. Select it to continue adding the product:",parse_mode="HTML",reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=name,callback_data=f"addprod_cat_{name}",style="success")],[InlineKeyboardButton(text="Back to Categories",callback_data="admin_add_prod",style="primary")]]))
+        await message.answer(f"✅ Category <b>{html.escape(name)}</b> added. Select it to continue adding the product:",parse_mode="HTML",reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=name,callback_data=f"bulkprod_cat_{name}",style="success")],[InlineKeyboardButton(text="Back to Categories",callback_data="admin_add_prod",style="primary")]]))
     else:
         await message.answer(f"✅ Category <b>{html.escape(name)}</b> saved.",reply_markup=admin_kb(),parse_mode="HTML")
 
 
 @dp.callback_query(F.data == "admin_add_prod")
 async def add_prod_start(call: CallbackQuery, state: FSMContext):
+    """Single Add Product entry; choose category, then paste bulk CSV rows."""
     if ADMIN_ID <= 0 or call.from_user.id != ADMIN_ID:
         return
+    await state.clear()
     kb = InlineKeyboardMarkup(inline_keyboard=[])
     cats = db_query("SELECT name FROM categories ORDER BY name", fetchall=True) or []
     names = [str(x[0]) for x in cats] or list(FIXED_CATEGORIES)
     for cat in names:
-        emoji_id = get_category_emoji(cat)
-        kb.inline_keyboard.append([InlineKeyboardButton(text=cat, callback_data=f"addprod_cat_{cat}", icon_custom_emoji_id=emoji_id, style="primary")])
+        kb.inline_keyboard.append([InlineKeyboardButton(text=cat, callback_data=f"bulkprod_cat_{cat}", style="primary")])
     kb.inline_keyboard.append([InlineKeyboardButton(text="➕ Add New Category", callback_data="admin_add_category_from_product", style="success")])
-    kb.inline_keyboard.append([InlineKeyboardButton(text="Cancel", callback_data="admin_panel_back", icon_custom_emoji_id=get_emoji_icon("back"), style="danger")])
-    await call.message.edit_text("<b>Step 1:</b> Choose the <b>Category</b> for this product:", reply_markup=kb, parse_mode='HTML')
+    kb.inline_keyboard.append([InlineKeyboardButton(text="Cancel", callback_data="admin_panel_back", style="danger")])
+    await call.message.edit_text("📦 <b>Add Product</b>\n\nChoose a category. Next, paste all plans together in CSV format.", reply_markup=kb, parse_mode='HTML')
 
 @dp.callback_query(F.data.startswith("addprod_cat_"))
 async def add_prod_category_selected(call: CallbackQuery, state: FSMContext):

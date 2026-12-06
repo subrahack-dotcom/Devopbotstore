@@ -50,3 +50,11 @@ Not tested here
 - Actual FamGateway webhook delivery/signature in production.
 - Real AdminShops idempotency behavior. The bot sends a stable idempotency_key field, but the provider must honor that field for exactly-once remote generation across network failures.
 - Live UPI payment, wallet debit/refund, or product fulfillment.
+
+
+ADMIN PANEL / PRODUCT IMPORT UPDATE
+- Admin home is reduced to User Management, Transactions, Pending Orders, Add Product, Broadcast, and Reseller Management.
+- Add Product opens category selection and then bulk CSV import. There is no separate Product Management button on the admin home.
+- Accepted CSV headers: PID,product_name,duration,customer_price,reseller_price OR PID,product_name,duration,customer_price.
+- When reseller_price is omitted or blank, it is stored as 0 and shown as Not Set. Resellers cannot buy that plan until an admin sets a reseller price.
+- Product fulfillment remains AdminShops API only; local key stock is not used.
