@@ -552,15 +552,35 @@ def init_db() -> None:
         )
     ''')
 
+    # Compatibility repair for databases created by older Devendra builds.
+    # Some earlier schemas used users.id instead of users.user_id. Preserve
+    # the existing primary key/data by renaming the column before migrations.
+    c.execute("SELECT column_name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='users'")
+    users_columns = {row[0] for row in c.fetchall()}
+    if 'user_id' not in users_columns and 'id' in users_columns:
+        c.execute("ALTER TABLE users RENAME COLUMN id TO user_id")
+        users_columns.remove('id')
+        users_columns.add('user_id')
+    elif 'user_id' not in users_columns:
+        c.execute("ALTER TABLE users ADD COLUMN user_id BIGINT")
+        # If a legacy identifier exists under another common name, retain it.
+        if 'telegram_id' in users_columns:
+            c.execute("UPDATE users SET user_id=telegram_id WHERE user_id IS NULL")
+        c.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_user_id_compat ON users(user_id)")
+        users_columns.add('user_id')
+
+    # Widen identifier columns only when the column exists in this database.
+    # This avoids crashing startup against older/partially migrated schemas.
+    for table_name, column_name in (
+        ('users', 'user_id'), ('product_keys', 'product_id'), ('orders', 'user_id'),
+        ('tickets', 'user_id'), ('redeemed', 'user_id'), ('transactions', 'user_id'),
+        ('crypto_txns', 'user_id'), ('activity_logs', 'user_id')
+    ):
+        c.execute("SELECT 1 FROM information_schema.columns WHERE table_schema=current_schema() AND table_name=%s AND column_name=%s", (table_name, column_name))
+        if c.fetchone():
+            c.execute(f'ALTER TABLE "{table_name}" ALTER COLUMN "{column_name}" TYPE BIGINT')
+
     migrations = [
-        "ALTER TABLE users ALTER COLUMN user_id TYPE BIGINT",
-        "ALTER TABLE product_keys ALTER COLUMN product_id TYPE BIGINT",
-        "ALTER TABLE orders ALTER COLUMN user_id TYPE BIGINT",
-        "ALTER TABLE tickets ALTER COLUMN user_id TYPE BIGINT",
-        "ALTER TABLE redeemed ALTER COLUMN user_id TYPE BIGINT",
-        "ALTER TABLE transactions ALTER COLUMN user_id TYPE BIGINT",
-        "ALTER TABLE crypto_txns ALTER COLUMN user_id TYPE BIGINT",
-        "ALTER TABLE activity_logs ALTER COLUMN user_id TYPE BIGINT",
         "ALTER TABLE users ADD COLUMN IF NOT EXISTS is_vip INTEGER DEFAULT 0",
         "ALTER TABLE users ADD COLUMN IF NOT EXISTS vip_since TEXT",
         "ALTER TABLE products ADD COLUMN IF NOT EXISTS is_active INTEGER DEFAULT 1",
