@@ -39,7 +39,7 @@ except (TypeError, ValueError):
 ADMIN_CONTACT = os.getenv("ADMIN_CONTACT", "@ADMIN_USERNAME")
 
 # --- DEVENDRA Payment Gateway (new) ---
-DEVENDRA_API_TOKEN = os.getenv("DEVENDRA_API_TOKEN", "PAYMENT_GATEWAY_API_TOKEN") 
+DEVENDRA_API_TOKEN = os.getenv("FAMGATEWAY_API_KEY", os.getenv("DEVENDRA_API_TOKEN", "PAYMENT_GATEWAY_API_TOKEN")).strip()
  # Replace with your actual API token
 DEVENDRA_CREATE_ORDER_URL = "https://famgateway.in/api/create-order"
 DEVENDRA_CHECK_STATUS_URL = "https://famgateway.in/api/verify-order.php"
@@ -267,6 +267,11 @@ def get_setting(key: str, default: str = "") -> str:
     if not stored or stored in placeholders:
         return default
     return stored
+
+def get_famgateway_token() -> str:
+    """Prefer the dedicated Railway env var; retain DB setting for backwards compatibility."""
+    return (os.getenv("FAMGATEWAY_API_KEY", "").strip() or get_setting("devendra_token", DEVENDRA_API_TOKEN).strip())
+
 
 def set_setting(key: str, value: str) -> None:
     db_query("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", (key, value))
@@ -503,6 +508,23 @@ def init_db() -> None:
     ''')
     c.execute("CREATE INDEX IF NOT EXISTS idx_product_payments_user_status ON product_payment_orders(user_id, status, created_at DESC)")
     c.execute("CREATE INDEX IF NOT EXISTS idx_product_payments_status_expiry ON product_payment_orders(status, expires_at)")
+
+    # Durable idempotency ledger: one AdminShops generation attempt per purchase order.
+    c.execute('''
+        CREATE TABLE IF NOT EXISTS wallet_purchase_orders (
+            order_id TEXT PRIMARY KEY, user_id BIGINT NOT NULL, product_id BIGINT NOT NULL,
+            amount_inr REAL NOT NULL, status TEXT NOT NULL DEFAULT 'processing',
+            idempotency_key TEXT NOT NULL UNIQUE, api_order_id TEXT DEFAULT '',
+            delivered_key TEXT DEFAULT '', savings REAL DEFAULT 0, created_at BIGINT NOT NULL, updated_at BIGINT NOT NULL
+        )
+    ''')
+    c.execute("ALTER TABLE wallet_purchase_orders ADD COLUMN IF NOT EXISTS savings REAL DEFAULT 0")
+    c.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_wallet_purchase_active_user_product ON wallet_purchase_orders(user_id, product_id) WHERE status='processing'")
+    c.execute("ALTER TABLE product_payment_orders ADD COLUMN IF NOT EXISTS fulfillment_status TEXT DEFAULT 'pending'")
+    c.execute("ALTER TABLE product_payment_orders ADD COLUMN IF NOT EXISTS fulfillment_idempotency_key TEXT DEFAULT ''")
+    c.execute("ALTER TABLE product_payment_orders ADD COLUMN IF NOT EXISTS api_order_id TEXT DEFAULT ''")
+    c.execute("ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_order_id TEXT")
+    c.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_payment_order_id ON orders(payment_order_id) WHERE payment_order_id IS NOT NULL")
 
     c.execute('''
         CREATE TABLE IF NOT EXISTS crypto_txns (
@@ -1129,7 +1151,8 @@ async def call_reseller_api(product_pid: str, duration: str, quantity: int,
 
 
 async def fulfill_keys(prod_id: int, quantity: int = 1,
-                       android_id: Optional[str] = None) -> Dict[str, Any]:
+                       android_id: Optional[str] = None,
+                       idempotency_key: Optional[str] = None) -> Dict[str, Any]:
     """Generate every purchased key through AdminShops; never read local stock."""
     quantity = max(1, int(quantity))
     prod = db_query(
@@ -1148,7 +1171,7 @@ async def fulfill_keys(prod_id: int, quantity: int = 1,
     # Keep the existing android_id argument for call compatibility; it is not sent.
     api_res = await call_reseller_api(
         product_pid, duration_string, quantity,
-        idempotency_key=f"tg-{uuid.uuid4().hex}"
+        idempotency_key=idempotency_key or f"tg-{uuid.uuid4().hex}"
     )
     if api_res.get("success") and len(api_res.get("keys", [])) >= quantity:
         return {"success": True, "keys": api_res["keys"][:quantity],
@@ -1169,7 +1192,7 @@ async def fulfill_keys(prod_id: int, quantity: int = 1,
 
 async def create_devendra_order(user_id: int, amount: float, order_id: str, mobile: str = "9999999999") -> Dict[str, Any]:
     """Create a FamGateway/FamPay UPI order using the official API."""
-    token = get_setting("devendra_token", DEVENDRA_API_TOKEN).strip()
+    token = get_famgateway_token()
     if not token or token.startswith("PAYMENT_GATEWAY_") or token.startswith("YOUR_"):
         return {"status": "error", "message": "DEVENDRA/FamGateway API key is not configured"}
 
@@ -1178,6 +1201,7 @@ async def create_devendra_order(user_id: int, amount: float, order_id: str, mobi
         "customer_name": f"Telegram User {user_id}",
         "customer_phone": mobile or "9999999999",
         "custom_id": order_id,
+        "webhook_url": (os.getenv("PUBLIC_BASE_URL", "").rstrip("/") + "/famgateway/webhook") if os.getenv("PUBLIC_BASE_URL") else "",
     }
 
     headers = {
@@ -1210,7 +1234,7 @@ async def create_devendra_order(user_id: int, amount: float, order_id: str, mobi
 
 async def check_devendra_order_status(order_id: str, gateway_order_id: str = None) -> Dict[str, Any]:
     """Authoritatively verify a FamGateway order."""
-    token = get_setting("devendra_token", DEVENDRA_API_TOKEN).strip()
+    token = get_famgateway_token()
     if not token or token.startswith("PAYMENT_GATEWAY_") or token.startswith("YOUR_"):
         return {"status": "error", "message": "DEVENDRA/FamGateway API key is not configured"}
 
@@ -1243,6 +1267,13 @@ async def check_devendra_order_status(order_id: str, gateway_order_id: str = Non
         except Exception:
             logger.exception("Unexpected DEVENDRA status error")
             return {"status": "error", "message": "Unexpected payment verification error."}
+
+
+def gateway_order_identity_matches(normalized: Dict[str, Any], expected_gateway_order_id: str, local_order_id: str = "") -> bool:
+    """Fail closed unless the provider verification response identifies this exact order."""
+    returned = str(normalized.get("order_id") or "").strip()
+    expected = str(expected_gateway_order_id or local_order_id or "").strip()
+    return bool(returned and expected and returned == expected)
 
 
 def extract_payment_result(result: Dict[str, Any], fallback_amount: float) -> Dict[str, Any]:
@@ -1375,6 +1406,12 @@ async def run_payment_verification(user_id: int, order_id: str, reply_target: An
     normalized = extract_payment_result(result, expected_amount)
 
     if normalized["is_paid"]:
+        if not gateway_order_identity_matches(normalized, gateway_order_id, order_id):
+            logger.error("Gateway order identity mismatch for %s", order_id)
+            msg = "⚠️ Payment could not be matched securely to this order. Please contact support."
+            if isinstance(reply_target, CallbackQuery): await reply_target.answer(msg, show_alert=True)
+            else: await reply_target.answer(msg)
+            return
         if not normalized["amount_valid"]:
             logger.error("Gateway marked %s paid but returned no valid settled amount", order_id)
             msg = "⚠️ Payment was reported as successful, but the gateway did not return a valid amount. Please contact support."
@@ -1449,7 +1486,7 @@ async def auto_verify_task() -> None:
     while True:
         try:
             await asyncio.sleep(5)
-            token = get_setting("devendra_token", "").strip()
+            token = get_famgateway_token()
             if not token or token.startswith("PAYMENT_GATEWAY_") or token.startswith("YOUR_"):
                 continue
 
@@ -1481,6 +1518,9 @@ async def auto_verify_task() -> None:
                         db_query("UPDATE transactions SET status='expired' WHERE order_id=? AND status='pending'", (order_id,))
                     continue
 
+                if not gateway_order_identity_matches(normalized, txn[3], order_id):
+                    logger.error("Auto verifier order identity mismatch for %s", order_id)
+                    continue
                 if not normalized["amount_valid"]:
                     logger.error("Gateway marked %s paid but returned no valid settled amount", order_id)
                     continue
@@ -1509,6 +1549,37 @@ async def auto_verify_task() -> None:
 
                 await send_advanced_notification(user_id, "DEPOSIT", amount_received, product=str(gateway_ref), gateway="DEVENDRA Auto")
                 log_activity(user_id, "DEPOSIT_AUTO_SUCCESS", f"Amount: {amount_received}, Gateway: DEVENDRA Auto, Order: {order_id}, UTR: {utr}")
+
+            # Product UPI orders: server-side verify first, then idempotent AdminShops fulfillment.
+            product_pending = db_query("SELECT order_id,user_id,amount_inr,gateway_order_id,expires_at,status FROM product_payment_orders WHERE status='pending' ORDER BY created_at ASC LIMIT 25", fetchall=True) or []
+            for p_order_id,p_user_id,p_amount,p_gateway_id,p_expires,p_status in product_pending:
+                try:
+                    check = await check_devendra_order_status(p_order_id, p_gateway_id)
+                    verified = extract_payment_result(check, p_amount)
+                    if verified["is_paid"] and gateway_order_identity_matches(verified, p_gateway_id, p_order_id) and verified["amount_valid"] and abs(verified["amount"]-float(p_amount)) <= 0.01:
+                        claim = db_query("UPDATE product_payment_orders SET status='paid',fulfillment_status='pending',fulfillment_idempotency_key=?,updated_at=? WHERE order_id=? AND status='pending' RETURNING order_id", (f"devendra-upi-{p_order_id}",int(time.time()),p_order_id), fetchone=True)
+                        if claim:
+                            await fulfill_verified_product_payment(p_order_id)
+                    elif (str(verified.get("status") or "").lower() == "expired") or (p_expires and time.time() >= float(p_expires)):
+                        db_query("UPDATE product_payment_orders SET status='expired',updated_at=? WHERE order_id=? AND status='pending'", (int(time.time()),p_order_id))
+                except Exception:
+                    logger.exception("Product payment verification failed for order %s", p_order_id)
+
+            # Recover wallet orders interrupted by a Railway restart. Stable idempotency keys prevent duplicate keys.
+            wallet_recover = db_query("SELECT order_id FROM wallet_purchase_orders WHERE status='processing' AND COALESCE(updated_at,0)<? ORDER BY created_at ASC LIMIT 20", (int(time.time())-90,), fetchall=True) or []
+            for (wallet_order_id,) in wallet_recover:
+                try:
+                    await recover_wallet_purchase_order(wallet_order_id)
+                except Exception:
+                    logger.exception("Wallet purchase recovery failed for %s", wallet_order_id)
+
+            # Recover paid orders whose worker restarted during fulfillment. Same idempotency key is reused.
+            recover = db_query("SELECT order_id FROM product_payment_orders WHERE status='paid' AND fulfillment_status IN ('pending','processing') AND COALESCE(updated_at,0)<? ORDER BY created_at ASC LIMIT 20", (int(time.time())-90,), fetchall=True) or []
+            for (recover_order_id,) in recover:
+                try:
+                    await fulfill_verified_product_payment(recover_order_id)
+                except Exception:
+                    logger.exception("Paid product order recovery failed for %s", recover_order_id)
         except asyncio.CancelledError:
             raise
         except Exception as e:
@@ -1653,7 +1724,7 @@ async def process_devendra_payment_callback(call: CallbackQuery):
 
 async def generate_devendra_order(user_id: int, inr_amount: float, message_obj: Message) -> None:
     """Create an DEVENDRA payment order and show the payment link."""
-    token = get_setting("devendra_token", "")
+    token = get_famgateway_token()
     if not token:
         return await message_obj.edit_text("⚠️ Payment Gateway is currently offline. Admin needs to set the API Token.", reply_markup=back_kb("gateway_inr"), parse_mode='HTML')
 
@@ -2049,14 +2120,94 @@ def refund_product_payment_to_wallet(order_id: str, user_id: int, amount: float)
             conn.close()
 
 
+async def fulfill_verified_product_payment(order_id: str, target_message: Optional[Message] = None) -> str:
+    """Fulfill a verified UPI order once, using a stable AdminShops idempotency key."""
+    row = db_query("SELECT user_id,product_id,product_name,amount_inr,status,gateway_order_id,expires_at,android_id,fulfillment_status,fulfillment_idempotency_key FROM product_payment_orders WHERE order_id=?", (order_id,), fetchone=True)
+    if not row:
+        return "missing"
+    user_id, product_id, product_name, amount, payment_status, gateway_id, expires_at, android_id, fulfillment_status, saved_idem = row
+    if payment_status not in ("paid", "refunded"):
+        return "not_paid"
+    if payment_status == "refunded" or fulfillment_status == "refunded":
+        return "refunded"
+    if fulfillment_status == "completed":
+        return "completed"
+
+    idem = str(saved_idem or f"devendra-upi-{order_id}")
+    now = int(time.time())
+    # Claim once. A stale processing claim can be retried with the SAME idempotency key.
+    claimed = db_query("UPDATE product_payment_orders SET fulfillment_status='processing',fulfillment_idempotency_key=?,updated_at=? WHERE order_id=? AND status='paid' AND (fulfillment_status='pending' OR (fulfillment_status='processing' AND COALESCE(updated_at,0)<?)) RETURNING order_id", (idem,now,order_id,now-90), fetchone=True)
+    if not claimed:
+        latest = db_query("SELECT fulfillment_status FROM product_payment_orders WHERE order_id=?", (order_id,), fetchone=True)
+        return str(latest[0]) if latest else "missing"
+
+    product = db_query("SELECT name,price_inr,apk_link,validity,device_limit,category,panel_name,reseller_price,key_type,product_pid,duration_string FROM products WHERE id=? AND is_active=1", (product_id,), fetchone=True)
+    if not product or not product_api_ready(product[9], product[10]):
+        refunded = refund_product_payment_to_wallet(order_id, user_id, amount)
+        if refunded:
+            db_query("UPDATE product_payment_orders SET fulfillment_status='refunded',updated_at=? WHERE order_id=?", (int(time.time()),order_id))
+            return "refunded"
+        return "refund_pending"
+
+    generated = await fulfill_keys(product_id, 1, android_id=android_id, idempotency_key=idem)
+    if not generated.get("success") or not generated.get("keys"):
+        if generated.get("ambiguous"):
+            db_query("UPDATE product_payment_orders SET api_order_id=?,updated_at=? WHERE order_id=?", (str(generated.get("api_order_id") or idem),int(time.time()),order_id))
+            return "processing"
+        refunded = refund_product_payment_to_wallet(order_id, user_id, amount)
+        if refunded:
+            db_query("UPDATE product_payment_orders SET fulfillment_status='refunded',updated_at=? WHERE order_id=?", (int(time.time()),order_id))
+            return "refunded"
+        return "refund_pending"
+
+    key_text = "\n".join(str(k) for k in generated["keys"] if str(k).strip())
+    if not key_text:
+        return "processing"
+    product_full_name = f"{product[5]} - {product[6]} ({product[0]})"
+    conn = None
+    try:
+        conn = pg_connect(); cur = conn.cursor(); cur.execute("BEGIN")
+        cur.execute("SELECT status,fulfillment_status FROM product_payment_orders WHERE order_id=? FOR UPDATE", (order_id,))
+        state = cur.fetchone()
+        if not state or state[0] != 'paid' or state[1] == 'completed':
+            conn.rollback()
+            return "completed" if state and state[1] == 'completed' else "processing"
+        cur.execute("INSERT INTO orders(user_id,product_name,price_paid,delivered_key,purchase_date,source,api_order_id,payment_order_id) VALUES (?,?,?,?,?,'API',?,?) ON CONFLICT (payment_order_id) DO NOTHING",
+                    (user_id,product_full_name,amount,key_text,datetime.now().strftime('%Y-%m-%d %H:%M:%S'),str(generated.get('api_order_id') or ''),order_id))
+        if cur.rowcount == 1:
+            saved_amount = max(0.0, safe_float(product[1]) - float(amount))
+            cur.execute("UPDATE users SET spent=COALESCE(spent,0)+?,orders_count=COALESCE(orders_count,0)+1,total_saved=COALESCE(total_saved,0)+? WHERE user_id=?", (amount,saved_amount,user_id))
+        cur.execute("UPDATE product_payment_orders SET delivered_key=?,api_order_id=?,fulfillment_status='completed',updated_at=? WHERE order_id=? AND status='paid'",
+                    (key_text,str(generated.get('api_order_id') or ''),int(time.time()),order_id))
+        conn.commit()
+        return "completed"
+    except Exception:
+        if conn: conn.rollback()
+        logger.exception("UPI product order finalization failed: %s", order_id)
+        return "processing"
+    finally:
+        if conn: conn.close()
+
+
 @dp.callback_query(F.data.startswith("productpay_"))
 async def verify_product_payment_callback(call: CallbackQuery):
     order_id = call.data.split("_", 1)[1]
     row = db_query("SELECT user_id, product_id, product_name, amount_inr, status, gateway_order_id, expires_at, qr_url FROM product_payment_orders WHERE order_id=?", (order_id,), fetchone=True)
     if not row or int(row[0]) != call.from_user.id:
         return await call.answer("Payment order not found.", show_alert=True)
-    if row[4] == "paid": return await call.answer("Payment already confirmed.", show_alert=True)
-    if row[4] in {"refunded", "expired", "cancelled"}: return await call.answer(f"Order is {row[4]}.", show_alert=True)
+    if row[4] == "refunded":
+        return await call.answer("This order has been refunded.", show_alert=True)
+    if row[4] == "paid":
+        await call.answer("Payment confirmed. Checking delivery...")
+        outcome = await fulfill_verified_product_payment(order_id)
+        if outcome == "completed":
+            saved = db_query("SELECT delivered_key FROM product_payment_orders WHERE order_id=?", (order_id,), fetchone=True)
+            key_text = saved[0] if saved else ""
+            return await call.message.edit_text(f"✅ <b>Payment successful!</b>\n\n📦 {html.escape(str(row[2] or 'Product'))}\n💵 Paid: {fmt_curr(row[3])}\n🔑 <code>{html.escape(str(key_text))}</code>", reply_markup=back_kb("menu_shop"), parse_mode="HTML")
+        return await call.answer("Your order is being processed. Please check again shortly.", show_alert=True)
+    if row[4] in {"expired", "cancelled"}:
+        return await call.answer(f"Order is {row[4]}.", show_alert=True)
+
     await call.answer("Checking payment...")
     result = await check_devendra_order_status(order_id, row[5])
     normalized = extract_payment_result(result, row[3])
@@ -2065,40 +2216,30 @@ async def verify_product_payment_callback(call: CallbackQuery):
             db_query("UPDATE product_payment_orders SET status='expired',updated_at=? WHERE order_id=? AND status='pending'", (int(time.time()), order_id))
             return await call.message.edit_text("⏳ Payment request expired. You can create a new request from the product page.", reply_markup=back_kb("menu_shop"))
         return await call.answer("Payment is still pending. This same order remains active; no new request was created.", show_alert=True)
+    if not gateway_order_identity_matches(normalized, row[5], order_id):
+        logger.error("Product payment gateway order identity mismatch order=%s", order_id)
+        return await call.answer("Payment could not be matched securely to this order.", show_alert=True)
     if not normalized["amount_valid"] or abs(normalized["amount"]-float(row[3])) > .01:
         logger.error("Product payment amount mismatch order=%s", order_id)
-        return await call.answer("Payment needs manual verification. Please contact support.", show_alert=True)
-    # Claim payment once before fulfillment.
-    claimed = db_query("UPDATE product_payment_orders SET status='paid',updated_at=? WHERE order_id=? AND status='pending' RETURNING order_id", (int(time.time()), order_id), fetchone=True)
+        return await call.answer("Payment needs verification. Please contact support.", show_alert=True)
+
+    claimed = db_query("UPDATE product_payment_orders SET status='paid',fulfillment_status='pending',fulfillment_idempotency_key=?,updated_at=? WHERE order_id=? AND status='pending' RETURNING order_id", (f"devendra-upi-{order_id}",int(time.time()),order_id), fetchone=True)
     if not claimed:
+        latest = db_query("SELECT status FROM product_payment_orders WHERE order_id=?", (order_id,), fetchone=True)
+        if latest and latest[0] == 'paid':
+            outcome = await fulfill_verified_product_payment(order_id)
+            return await call.answer("Payment confirmed. Order status: " + outcome.replace('_',' '), show_alert=True)
         return await call.answer("Payment is already being processed.", show_alert=True)
-    product = db_query("SELECT name,price_inr,apk_link,validity,device_limit,category,panel_name,reseller_price,key_type,product_pid,duration_string FROM products WHERE id=? AND is_active=1", (row[1],), fetchone=True)
-    saved_android = db_query("SELECT android_id FROM product_payment_orders WHERE order_id=?", (order_id,), fetchone=True)
-    android_id = saved_android[0] if saved_android else None
-    if not product or not product_api_ready(product[9], product[10]):
-        refunded = refund_product_payment_to_wallet(order_id, row[0], row[3])
-        if refunded:
-            await call.message.edit_text(f"Product unavailable. {fmt_curr(row[3])} has been returned to your bot wallet as a refund.", reply_markup=back_kb("menu_shop"))
-        else:
-            await call.message.edit_text("Your payment is confirmed, but the refund is being reviewed. Please contact support if it is not updated shortly.", reply_markup=back_kb("menu_shop"))
-        return
-    generated = await fulfill_keys(row[1], 1, android_id=android_id)
-    if not generated.get("success") or not generated.get("keys"):
-        logger.warning("Product fulfillment failed after UPI payment order=%s", order_id)
-        refunded = refund_product_payment_to_wallet(order_id, row[0], row[3])
-        if refunded:
-            await call.message.edit_text(f"Product is currently unavailable. {fmt_curr(row[3])} has been refunded to your bot wallet.", reply_markup=back_kb("menu_shop"))
-        else:
-            await call.message.edit_text("Your payment is confirmed, but the refund is under review. Please contact support.", reply_markup=back_kb("menu_shop"))
-        try: await bot.send_message(ADMIN_ID, f"⚠️ Product UPI order refunded to wallet\nOrder: <code>{html.escape(order_id)}</code>\nUser: <code>{row[0]}</code>\nInternal provider failure recorded in server logs.", parse_mode="HTML")
-        except Exception: pass
-        return
-    key_text = "\n".join(str(k) for k in generated["keys"])
-    db_query("INSERT INTO orders (user_id,product_name,price_paid,delivered_key,purchase_date,source,api_order_id) VALUES (?,?,?,?,?,'API',?)",
-             (row[0], f"{product[5]} - {product[6]} ({product[0]})", row[3], key_text, datetime.now().strftime("%Y-%m-%d %H:%M:%S"), generated.get("api_order_id", "")))
-    db_query("UPDATE product_payment_orders SET delivered_key=?,updated_at=? WHERE order_id=?", (key_text, int(time.time()), order_id))
-    log_activity(row[0], "PRODUCT_UPI_PURCHASE", f"Order {order_id}; amount {row[3]}")
-    await call.message.edit_text(f"✅ <b>Payment successful!</b>\n\n📦 {html.escape(str(product[0]))}\n💵 Paid: {fmt_curr(row[3])}\n🔑 <code>{html.escape(key_text)}</code>", reply_markup=back_kb("menu_shop"), parse_mode="HTML")
+
+    outcome = await fulfill_verified_product_payment(order_id)
+    if outcome == "completed":
+        saved = db_query("SELECT delivered_key FROM product_payment_orders WHERE order_id=?", (order_id,), fetchone=True)
+        key_text = saved[0] if saved else ""
+        await call.message.edit_text(f"✅ <b>Payment successful!</b>\n\n📦 {html.escape(str(row[2] or 'Product'))}\n💵 Paid: {fmt_curr(row[3])}\n🔑 <code>{html.escape(str(key_text))}</code>", reply_markup=back_kb("menu_shop"), parse_mode="HTML")
+    elif outcome == "refunded":
+        await call.message.edit_text(f"Product unavailable. {fmt_curr(row[3])} has been returned to your bot wallet.", reply_markup=back_kb("menu_shop"))
+    else:
+        await call.message.edit_text("Payment is confirmed. Your order is being processed; please check My Orders shortly.", reply_markup=back_kb("menu_shop"))
 
 
 @dp.callback_query(F.data == "my_pending_orders")
@@ -2130,98 +2271,152 @@ async def finalize_purchase(target_message: Message, user_id: int, prod_id: int,
         await _finalize_purchase_locked(target_message, user_id, prod_id, android_id)
 
 
+async def recover_wallet_purchase_order(order_id: str) -> str:
+    """Retry a crashed/ambiguous wallet fulfillment using its original idempotency key."""
+    row = db_query("SELECT user_id,product_id,amount_inr,status,idempotency_key,savings FROM wallet_purchase_orders WHERE order_id=?", (order_id,), fetchone=True)
+    if not row or row[3] != 'processing':
+        return "not_processing"
+    user_id, product_id, amount, _, idem, savings = row
+    now = int(time.time())
+    claim = db_query("UPDATE wallet_purchase_orders SET updated_at=? WHERE order_id=? AND status='processing' AND COALESCE(updated_at,0)<? RETURNING order_id", (now,order_id,now-90), fetchone=True)
+    if not claim:
+        return "busy"
+    prod = db_query("SELECT name,category,panel_name,device_limit FROM products WHERE id=?", (product_id,), fetchone=True)
+    if not prod:
+        return "needs_review"
+    result = await fulfill_keys(product_id, 1, idempotency_key=str(idem))
+    if not result.get('success') or not result.get('keys'):
+        if result.get('ambiguous'):
+            return "processing"
+        conn=None
+        try:
+            conn=pg_connect(); cur=conn.cursor(); cur.execute("BEGIN")
+            cur.execute("UPDATE wallet_purchase_orders SET status='failed',updated_at=? WHERE order_id=? AND status='processing' RETURNING user_id,amount_inr", (int(time.time()),order_id))
+            claimed=cur.fetchone()
+            if claimed: cur.execute("UPDATE users SET balance=COALESCE(balance,0)+? WHERE user_id=?", (claimed[1],claimed[0]))
+            conn.commit()
+            return "refunded" if claimed else "busy"
+        except Exception:
+            if conn: conn.rollback()
+            logger.exception("Wallet recovery refund failed for %s",order_id)
+            return "needs_review"
+        finally:
+            if conn: conn.close()
+    key_text="\n".join(str(k) for k in result['keys'] if str(k).strip())
+    if not key_text: return "processing"
+    full_name=f"{prod[1]} - {prod[2]} ({prod[0]})"
+    conn=None
+    try:
+        conn=pg_connect(); cur=conn.cursor(); cur.execute("BEGIN")
+        cur.execute("SELECT status FROM wallet_purchase_orders WHERE order_id=? FOR UPDATE", (order_id,))
+        state=cur.fetchone()
+        if not state or state[0] != 'processing':
+            conn.rollback(); return "busy"
+        cur.execute("UPDATE users SET spent=COALESCE(spent,0)+?,orders_count=COALESCE(orders_count,0)+1,total_saved=COALESCE(total_saved,0)+? WHERE user_id=?", (amount,savings,user_id))
+        cur.execute("INSERT INTO orders(user_id,product_name,price_paid,delivered_key,purchase_date,source,api_order_id,payment_order_id) VALUES (?,?,?,?,?,'API',?,?) ON CONFLICT (payment_order_id) DO NOTHING", (user_id,full_name,amount,key_text,datetime.now().strftime('%Y-%m-%d %H:%M:%S'),str(result.get('api_order_id') or ''),order_id))
+        cur.execute("UPDATE wallet_purchase_orders SET status='completed',api_order_id=?,delivered_key=?,updated_at=? WHERE order_id=? AND status='processing'", (str(result.get('api_order_id') or ''),key_text,int(time.time()),order_id))
+        conn.commit(); return "completed"
+    except Exception:
+        if conn: conn.rollback()
+        logger.exception("Wallet purchase recovery finalization failed for %s",order_id)
+        return "processing"
+    finally:
+        if conn: conn.close()
+
+
 async def _finalize_purchase_locked(target_message: Message, user_id: int, prod_id: int, android_id: Optional[str] = None):
-    """Deliver one key and atomically charge+record the order; never overspend on concurrent taps."""
+    """Reserve wallet funds and persist a stable AdminShops idempotency key before generation."""
     prod = db_query(
         "SELECT name, price_inr, stock, apk_link, validity, device_limit, category, reseller_price, panel_name, key_type "
-        "FROM products WHERE id=?", (prod_id,), fetchone=True)
+        "FROM products WHERE id=? AND is_active=1", (prod_id,), fetchone=True)
     user = db_query("SELECT balance, is_reseller, total_saved, is_vip FROM users WHERE user_id=?", (user_id,), fetchone=True)
     if not prod or not user:
         return await target_message.edit_text("❌ Product or user profile not found. Please reopen the shop.", reply_markup=back_kb("menu_shop"), parse_mode='HTML')
 
-    normal_price = safe_float(prod[1])
-    reseller_price = safe_float(prod[7])
+    normal_price = safe_float(prod[1]); reseller_price = safe_float(prod[7])
     base_price = (reseller_price if reseller_price > 0 else normal_price) if bool(user[1]) else normal_price
     final_price = base_price * (1 - VIP_DISCOUNT_PERCENTAGE / 100) if bool(user[3]) else base_price
     savings = normal_price - final_price
     if not math.isfinite(final_price) or final_price <= 0:
-        return await target_message.edit_text("❌ This product has an invalid price. Please contact support.", reply_markup=back_kb("menu_shop"), parse_mode='HTML')
-    if safe_float(user[0]) < final_price:
-        return await target_message.edit_text(f"❌ <b>Insufficient Balance!</b>\nYou need {fmt_curr(final_price)}.", reply_markup=back_kb("menu_shop"), parse_mode='HTML')
+        return await target_message.edit_text("❌ Product is currently unavailable.", reply_markup=back_kb("menu_shop"), parse_mode='HTML')
 
-    result = await fulfill_keys(prod_id, 1, android_id=android_id)
-    if not result.get("success"):
-        log_activity(user_id, "PURCHASE_FAILED",
-                     f"Product ID {prod_id}: {result.get('error')} | API ref: {result.get('api_order_id') or result.get('idempotency_key') or 'n/a'}")
+    # Prevent a second in-flight purchase for the same user/product across workers/restarts.
+    active = db_query("SELECT order_id FROM wallet_purchase_orders WHERE user_id=? AND product_id=? AND status='processing' ORDER BY created_at DESC LIMIT 1", (user_id, prod_id), fetchone=True)
+    if active:
+        return await target_message.edit_text("⏳ Your previous purchase is still being processed. Please check My Orders before trying again.", reply_markup=back_kb("menu_shop"), parse_mode='HTML')
+
+    order_id = f"DVW{user_id}{int(time.time())}{uuid.uuid4().hex[:8].upper()}"
+    idem = f"devendra-wallet-{order_id}"
+    now = int(time.time())
+    conn = None
+    try:
+        conn = pg_connect(); cur = conn.cursor(); cur.execute("BEGIN")
+        cur.execute("UPDATE users SET balance=COALESCE(balance,0)-? WHERE user_id=? AND COALESCE(balance,0)>=?", (final_price, user_id, final_price))
+        if cur.rowcount != 1:
+            conn.rollback()
+            return await target_message.edit_text(f"❌ Insufficient balance. You need {fmt_curr(final_price)}.", reply_markup=back_kb("menu_shop"), parse_mode='HTML')
+        cur.execute("INSERT INTO wallet_purchase_orders(order_id,user_id,product_id,amount_inr,status,idempotency_key,savings,created_at,updated_at) VALUES (?,?,?,?,'processing',?,?,?,?)",
+                    (order_id,user_id,prod_id,final_price,idem,savings,now,now))
+        conn.commit()
+    except Exception as exc:
+        if conn: conn.rollback()
+        # A concurrent request may have won the partial unique index.
+        logger.info("Wallet purchase reservation blocked for user=%s product=%s (%s)", user_id, prod_id, type(exc).__name__)
+        return await target_message.edit_text("⏳ Your previous purchase is still processing. Please check My Orders before retrying.", reply_markup=back_kb("menu_shop"), parse_mode='HTML')
+    finally:
+        if conn: conn.close()
+
+    result = await fulfill_keys(prod_id, 1, android_id=android_id, idempotency_key=idem)
+    if not result.get("success") or not result.get("keys"):
+        # Never retry an ambiguous provider request with a new idempotency key.
         if result.get("ambiguous"):
-            logger.error("AdminShops ambiguous generation result for user=%s product=%s ref=%s", user_id, prod_id, result.get("api_order_id"))
-            if ADMIN_ID > 0:
-                try:
-                    await bot.send_message(ADMIN_ID,
-                        "⚠️ <b>ADMINSHOPS ORDER NEEDS RECONCILIATION</b>\n"
-                        f"User ID: <code>{user_id}</code>\nProduct ID: <code>{prod_id}</code>\n"
-                        f"API reference / idempotency key: <code>{html.escape(str(result.get('api_order_id') or result.get('idempotency_key') or 'not returned'))}</code>\n"
-                        "The API accepted the request but no key list was returned. Check AdminShops before retrying.", parse_mode='HTML')
-                except Exception:
-                    logger.exception("Could not notify admin about ambiguous AdminShops order")
-            return await target_message.edit_text(
-                "⚠️ <b>Your order is being checked.</b>\n"
-                "Please do not place the same order again yet. Our team will verify its status and update you.",
-                reply_markup=back_kb("menu_shop"), parse_mode='HTML')
-        return await target_message.edit_text(
-            "❌ <b>Product currently unavailable.</b>\n"
-            f"Package: {html.escape(str(prod[0]))}\n"
-            "Your wallet was not charged. Please try again later.", reply_markup=back_kb("menu_shop"), parse_mode='HTML')
+            db_query("UPDATE wallet_purchase_orders SET api_order_id=?,updated_at=? WHERE order_id=? AND status='processing'", (str(result.get('api_order_id') or idem), int(time.time()), order_id))
+            return await target_message.edit_text("⏳ Your order is being verified. Please do not purchase this product again yet.", reply_markup=back_kb("menu_shop"), parse_mode='HTML')
+        conn = None
+        try:
+            conn = pg_connect(); cur = conn.cursor(); cur.execute("BEGIN")
+            cur.execute("UPDATE wallet_purchase_orders SET status='failed',updated_at=? WHERE order_id=? AND status='processing' RETURNING user_id,amount_inr", (int(time.time()), order_id))
+            claimed = cur.fetchone()
+            if claimed:
+                cur.execute("UPDATE users SET balance=COALESCE(balance,0)+? WHERE user_id=?", (claimed[1], claimed[0]))
+            conn.commit()
+        except Exception:
+            if conn: conn.rollback()
+            logger.exception("Wallet purchase refund reservation failed for %s", order_id)
+        finally:
+            if conn: conn.close()
+        return await target_message.edit_text("❌ Product currently unavailable. Your wallet has been refunded.", reply_markup=back_kb("menu_shop"), parse_mode='HTML')
 
-    delivered_keys = result.get("keys") or []
-    if not delivered_keys:
-        return await target_message.edit_text("❌ Product could not be delivered. Your wallet was not charged. Please try again later.", reply_markup=back_kb("menu_shop"), parse_mode='HTML')
-    delivered_key = "\n".join(str(k) for k in delivered_keys)
-    source = "API"
+    delivered_key = "\n".join(str(k) for k in result["keys"] if str(k).strip())
+    if not delivered_key:
+        return await target_message.edit_text("⏳ Your order is being verified. Please do not retry this purchase.", reply_markup=back_kb("menu_shop"), parse_mode='HTML')
     product_full_name = f"{prod[6]} - {prod[8]} ({prod[0]})"
     conn = None
     try:
-        conn = pg_connect()
-        conn.execute("PRAGMA busy_timeout=15000")
-        cur = conn.cursor()
-        cur.execute("BEGIN IMMEDIATE")
-        cur.execute(
-            "UPDATE users SET balance=balance-?, spent=COALESCE(spent,0)+?, "
-            "orders_count=COALESCE(orders_count,0)+1, total_saved=COALESCE(total_saved,0)+? "
-            "WHERE user_id=? AND COALESCE(balance,0)>=?",
-            (final_price, final_price, savings, user_id, final_price))
-        if cur.rowcount != 1:
+        conn = pg_connect(); cur = conn.cursor(); cur.execute("BEGIN")
+        cur.execute("SELECT status FROM wallet_purchase_orders WHERE order_id=? FOR UPDATE", (order_id,))
+        state = cur.fetchone()
+        if not state or state[0] != 'processing':
             conn.rollback()
-            return await target_message.edit_text("❌ Your balance changed before checkout. No payment was taken; please try again.", reply_markup=back_kb("menu_shop"), parse_mode='HTML')
-        cur.execute(
-            "INSERT INTO orders (user_id, product_name, price_paid, delivered_key, purchase_date, source, api_order_id) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (user_id, product_full_name, final_price, delivered_key, datetime.now().strftime("%Y-%m-%d %H:%M:%S"), source, result.get("api_order_id", "")))
+            return await target_message.edit_text("⏳ Your order is being verified. Please check My Orders.", reply_markup=back_kb("menu_shop"), parse_mode='HTML')
+        cur.execute("UPDATE users SET spent=COALESCE(spent,0)+?, orders_count=COALESCE(orders_count,0)+1, total_saved=COALESCE(total_saved,0)+? WHERE user_id=?", (final_price,savings,user_id))
+        cur.execute("INSERT INTO orders(user_id,product_name,price_paid,delivered_key,purchase_date,source,api_order_id,payment_order_id) VALUES (?,?,?,?,?,'API',?,?) ON CONFLICT (payment_order_id) DO NOTHING",
+                    (user_id,product_full_name,final_price,delivered_key,datetime.now().strftime('%Y-%m-%d %H:%M:%S'),result.get('api_order_id',''),order_id))
+        cur.execute("UPDATE wallet_purchase_orders SET status='completed',api_order_id=?,delivered_key=?,updated_at=? WHERE order_id=? AND status='processing'",
+                    (str(result.get('api_order_id') or ''),delivered_key,int(time.time()),order_id))
         conn.commit()
     except Exception:
-        if conn:
-            conn.rollback()
-        logger.exception("Atomic purchase commit failed for user %s / product %s", user_id, prod_id)
-        return await target_message.edit_text("❌ Purchase could not be recorded. Your wallet was not charged. Please contact support if an API key was already issued.", reply_markup=back_kb("menu_shop"), parse_mode='HTML')
+        if conn: conn.rollback()
+        logger.exception("Wallet purchase finalization failed for order %s", order_id)
+        return await target_message.edit_text("⏳ Payment is secured and your order is being reconciled. Please do not retry.", reply_markup=back_kb("menu_shop"), parse_mode='HTML')
     finally:
-        if conn:
-            conn.close()
+        if conn: conn.close()
 
-    log_activity(user_id, "PURCHASE_SUCCESS", f"Product: {product_full_name}, Paid: {final_price}, Source: {source}")
-    try:
-        await send_advanced_notification(user_id, "ORDER", final_price, product=product_full_name, key=delivered_key)
-    except Exception:
-        logger.exception("Purchase notification failed for user %s", user_id)
-
-    source_label = "⚡ AdminShops API"
     msg = (f"✅ <b>PURCHASE SUCCESSFUL!</b>\n━━━━━━━━━━━━━━━━━━\n"
            f"📦 <b>Panel:</b> {html.escape(str(prod[6]))}\n📁 <b>Panel Name:</b> {html.escape(str(prod[8]))}\n"
            f"⏱ <b>Package:</b> {html.escape(str(prod[0]))}\n💸 <b>Amount Deducted:</b> {fmt_curr(final_price)}\n"
-           f"📱 <b>Device Limit:</b> {html.escape(str(prod[5]))}\n🚀 <b>Delivered From:</b> {source_label}\n━━━━━━━━━━━━━━━━━━\n")
-    if prod[3] and str(prod[3]).startswith(("https://", "http://")):
-        safe_apk_url = html.escape(str(prod[3]), quote=True)
-        msg += f"📥 <b>APK Link:</b> <a href=\"{safe_apk_url}\">Click Here to Download</a>\n\n"
-    msg += f"🔑 <b>Your Exclusive Key:</b>\n<code>{html.escape(delivered_key)}</code>\n\n<i>For any issues or guide, tap Support or contact: {html.escape(ADMIN_CONTACT)}</i>"
+           f"📱 <b>Device Limit:</b> {html.escape(str(prod[5]))}\n🚀 <b>Delivered From:</b> AdminShops API\n━━━━━━━━━━━━━━━━━━\n"
+           f"🔑 <b>Your Exclusive Key:</b>\n<code>{html.escape(delivered_key)}</code>")
     await target_message.edit_text(msg, reply_markup=back_kb("menu_shop"), disable_web_page_preview=True, parse_mode='HTML')
 
 # ==============================================================================
@@ -3790,7 +3985,7 @@ async def save_panel_emoji(m: Message, state: FSMContext):
 async def setup_devendra_start(call: CallbackQuery, state: FSMContext):
     if ADMIN_ID <= 0 or call.from_user.id != ADMIN_ID:
         return
-    current_token = get_setting("devendra_token", "Not set")
+    current_token = get_famgateway_token() or "Not set"
     await call.message.edit_text(
         f"⚙️ <b>DEVENDRA PAYMENT GATEWAY SETUP</b>\n\n"
         f"🔑 Current API Token: {current_token[:8] if current_token != 'Not set' else 'Not set'}... (hidden)\n\n"
@@ -3851,6 +4046,60 @@ async def setup_binance_address(m: Message, state: FSMContext):
     await state.clear()
 
 # ==============================================================================
+# FamGateway webhook (fast path; polling remains the backup)
+# ==============================================================================
+async def start_famgateway_webhook_server():
+    from aiohttp import web
+    import hmac
+
+    async def famgateway_webhook(request):
+        raw = await request.read()
+        token = get_famgateway_token()
+        signature = request.headers.get("x-famgateway-signature", "")
+        expected = hmac.new(token.encode("utf-8"), raw, hashlib.sha256).hexdigest() if token else ""
+        if not signature or not expected or not hmac.compare_digest(expected, signature):
+            return web.Response(status=401, text="Invalid signature")
+        try:
+            payload = json.loads(raw.decode("utf-8"))
+            if not isinstance(payload, dict):
+                return web.Response(status=400, text="Invalid payload")
+            event = str(payload.get("event") or "").lower()
+            status = str(payload.get("status") or "").lower()
+            if event not in ("payment.success", "") and status not in ("success", "paid", "completed"):
+                return web.Response(text="Ignored")
+            gateway_order_id = str(payload.get("order_id") or "")
+            if not gateway_order_id:
+                return web.Response(status=400, text="Missing order id")
+            order = db_query("SELECT order_id,amount_inr FROM product_payment_orders WHERE gateway_order_id=? ORDER BY created_at DESC LIMIT 1", (gateway_order_id,), fetchone=True)
+            if order:
+                local_id, expected_amount = order
+                verified_result = await check_devendra_order_status(local_id, gateway_order_id)
+                verified = extract_payment_result(verified_result, expected_amount)
+                hook_amount = safe_float(payload.get("amount") or payload.get("payable_amount"), 0.0)
+                if verified["is_paid"] and gateway_order_identity_matches(verified, gateway_order_id, local_id) and verified["amount_valid"] and abs(verified["amount"]-float(expected_amount)) <= .01 and abs(hook_amount-float(expected_amount)) <= .01:
+                    claim = db_query("UPDATE product_payment_orders SET status='paid',fulfillment_status='pending',fulfillment_idempotency_key=?,updated_at=? WHERE order_id=? AND status='pending' RETURNING order_id", (f"devendra-upi-{local_id}",int(time.time()),local_id), fetchone=True)
+                    if claim:
+                        await fulfill_verified_product_payment(local_id)
+                return web.Response(text="OK")
+
+            # Wallet top-ups are handled by the existing auto-verifier; webhook never credits from payload alone.
+            return web.Response(text="OK")
+        except Exception:
+            logger.exception("FamGateway webhook processing failed")
+            return web.Response(status=500, text="Webhook processing failed")
+
+    app = web.Application(client_max_size=256 * 1024)
+    app.router.add_post("/famgateway/webhook", famgateway_webhook)
+    runner = web.AppRunner(app)
+    await runner.setup()
+    port = int(os.getenv("PORT", "8080"))
+    site = web.TCPSite(runner, "0.0.0.0", port)
+    await site.start()
+    logger.info("FamGateway webhook listening on port %s", port)
+    return runner
+
+
+# ==============================================================================
 # 25. BOOTSTRAPPING & MAIN
 # ==============================================================================
 async def main() -> None:
@@ -3861,6 +4110,7 @@ async def main() -> None:
     init_db()
     logger.info("Initializing DB structure...")
     migrate_categories()
+    webhook_runner = await start_famgateway_webhook_server()
     verifier_task = asyncio.create_task(auto_verify_task(), name="payment-auto-verifier")
     logger.info("DEVENDRA Auto-Verifier Daemon Running in Background.")
     logger.info("🚀 CORE SYSTEM IS FULLY OPERATIONAL...")
@@ -3876,6 +4126,7 @@ async def main() -> None:
         except asyncio.CancelledError:
             pass
         await bot.session.close()
+        await webhook_runner.cleanup()
 
 if __name__ == "__main__":
     try:

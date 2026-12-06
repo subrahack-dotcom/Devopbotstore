@@ -1,1 +1,1 @@
-worker: python Main_DEVENDRA_India_Postgres.py
+web: python Main_DEVENDRA_India_Postgres.py
