@@ -24,6 +24,7 @@ Included updates
 - If a paid UPI product cannot be fulfilled, the amount is atomically credited back to the user's bot wallet as an internal wallet refund. This is not a reversal to the original UPI account; direct UPI reversal requires a supported gateway refund endpoint and separate configuration.
 - User transaction history and admin all-transactions view use PostgreSQL LIMIT/OFFSET pagination (10 rows per page).
 - Admin has transaction and pending-order views, category creation/management entry, existing user management, product listing, product editing, and PID/duration configuration.
+- Reseller accounts use locally stored reseller prices set by the admin per product. No reseller API URL, API key, master key, or reseller-side API credentials are required. AdminShops API remains required for product fulfillment.
 - User-facing product errors are generic; provider/API details remain in server logs and admin-side reconciliation messages.
 
 Database behavior

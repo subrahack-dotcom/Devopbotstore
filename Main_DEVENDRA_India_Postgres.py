@@ -47,19 +47,6 @@ DEVENDRA_ORDER_TIMEOUT_MINUTES = 5
 # After payment the gateway redirects the user here (your bot link)
 DEVENDRA_REDIRECT_URL = f"https://t.me/{BOT_USERNAME}"
 
-# --- Legacy reseller settings retained for compatibility; fulfillment is AdminShops API-only. ---
-# These are the DEFAULT values. They can be overridden live from the
-# Admin Panel -> "Reseller API Settings" (stored in the `settings` table).
-RESELLER_API_URL = "https://bantibhaiya.to/api/reseller_v1.php"
-# change only reseller API key
-RESELLER_API_KEY = os.getenv("RESELLER_API_KEY", "YOUR_RESELLER_API_KEY")
-# Don't make any other changes anywhere else.
-RESELLER_MASTER_KEY = os.getenv("RESELLER_MASTER_KEY", "YOUR_RESELLER_MASTER_KEY")
-RESELLER_USER_AGENT = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-                       "AppleWebKit/537.36 (KHTML, like Gecko) "
-                       "Chrome/120.0.0.0 Safari/537.36")
-RESELLER_API_TIMEOUT = 25  # seconds (legacy compatibility)
-
 # --- AdminShops key-generation API ---
 ADMINSHOPS_API_BASE = "https://adminshops.com/api/v1"
 ADMINSHOPS_API_TOKEN = os.getenv("ADMINSHOPS_API_TOKEN", "YOUR_ADMINSHOPS_API_TOKEN").strip()
@@ -275,7 +262,6 @@ def get_setting(key: str, default: str = "") -> str:
     # those as unset so environment-provided credentials can take effect.
     placeholders = {
         "PAYMENT_GATEWAY_API_TOKEN", "YOUR_BOT_TOKEN",
-        "YOUR_RESELLER_API_KEY", "YOUR_RESELLER_MASTER_KEY",
         "YOUR_ADMINSHOPS_API_TOKEN",
     }
     if not stored or stored in placeholders:
@@ -591,12 +577,6 @@ def init_db() -> None:
         ('ui_start_menu', UI_TEXTS['start_menu']),
         ('ui_vip_menu', UI_TEXTS['vip_menu']),
         ('ui_add_balance_menu', UI_TEXTS['add_balance_menu']),
-        # --- Reseller API (live fallback) settings ---
-        ('reseller_api_url', RESELLER_API_URL),
-        ('reseller_api_key', RESELLER_API_KEY),
-        ('reseller_master_key', RESELLER_MASTER_KEY),
-        ('reseller_user_agent', RESELLER_USER_AGENT),
-        ('reseller_api_status', 'OFF'),
         ('adminshops_api_token', ADMINSHOPS_API_TOKEN),
         ('adminshops_api_status', 'ON'),
     ]
@@ -786,10 +766,6 @@ class AdminStates(StatesGroup):
     wait_for_emoji_slot = State()
 
     # Reseller API settings
-    wait_for_reseller_url = State()
-    wait_for_reseller_api_key = State()
-    wait_for_reseller_master_key = State()
-    wait_for_reseller_user_agent = State()
     wait_for_adminshops_token = State()
 
 # ==============================================================================
@@ -1007,7 +983,7 @@ async def send_advanced_notification(user_id: int, notif_type: str, amount: floa
 def get_adminshops_config() -> Dict[str, str]:
     """AdminShops API configuration; token can be supplied through Railway env or admin settings."""
     token = get_setting("adminshops_api_token", ADMINSHOPS_API_TOKEN).strip()
-    status = get_setting("adminshops_api_status", get_setting("reseller_api_status", "ON")).upper()
+    status = get_setting("adminshops_api_status", "ON").upper()
     return {"base_url": ADMINSHOPS_API_BASE.rstrip("/"), "token": token, "status": status}
 
 
@@ -3227,7 +3203,6 @@ async def reseller_toggle_status(call: CallbackQuery):
     cur = get_adminshops_config()["status"]
     new_status = "OFF" if cur == "ON" else "ON"
     set_setting("adminshops_api_status", new_status)
-    set_setting("reseller_api_status", new_status)  # keep legacy setting in sync
     await admin_reseller_api(call)
 
 @dp.callback_query(F.data == "adminshops_edit_token")
@@ -3322,66 +3297,6 @@ async def adminshops_catalog_button(call: CallbackQuery):
     lines.append("\n<i>Copy the product_id into the PID field when adding/editing a bot product.</i>")
     output = "\n".join(lines)
     await call.message.edit_text(output[:3900], reply_markup=admin_back_kb(), parse_mode='HTML')
-
-@dp.callback_query(F.data == "reseller_edit_url")
-async def reseller_edit_url(call: CallbackQuery, state: FSMContext):
-    if ADMIN_ID <= 0 or call.from_user.id != ADMIN_ID:
-        return
-    await call.message.edit_text("🌐 Send the new <b>Reseller API Endpoint URL</b>:", reply_markup=admin_back_kb(), parse_mode='HTML')
-    await state.set_state(AdminStates.wait_for_reseller_url)
-
-@dp.message(AdminStates.wait_for_reseller_url)
-async def save_reseller_url(m: Message, state: FSMContext):
-    if ADMIN_ID <= 0 or m.from_user.id != ADMIN_ID:
-        return
-    set_setting("reseller_api_url", m.text.strip())
-    await m.answer("✅ Reseller API endpoint updated.", reply_markup=admin_kb(), parse_mode='HTML')
-    await state.clear()
-
-@dp.callback_query(F.data == "reseller_edit_api_key")
-async def reseller_edit_api_key(call: CallbackQuery, state: FSMContext):
-    if ADMIN_ID <= 0 or call.from_user.id != ADMIN_ID:
-        return
-    await call.message.edit_text("🔑 Send the new <b>Reseller API Key</b> (api_key):", reply_markup=admin_back_kb(), parse_mode='HTML')
-    await state.set_state(AdminStates.wait_for_reseller_api_key)
-
-@dp.message(AdminStates.wait_for_reseller_api_key)
-async def save_reseller_api_key(m: Message, state: FSMContext):
-    if ADMIN_ID <= 0 or m.from_user.id != ADMIN_ID:
-        return
-    set_setting("reseller_api_key", m.text.strip())
-    await m.answer("✅ Reseller API key updated.", reply_markup=admin_kb(), parse_mode='HTML')
-    await state.clear()
-
-@dp.callback_query(F.data == "reseller_edit_master_key")
-async def reseller_edit_master_key(call: CallbackQuery, state: FSMContext):
-    if ADMIN_ID <= 0 or call.from_user.id != ADMIN_ID:
-        return
-    await call.message.edit_text("🛡 Send the new <b>Master Key</b> (x-master-key header):", reply_markup=admin_back_kb(), parse_mode='HTML')
-    await state.set_state(AdminStates.wait_for_reseller_master_key)
-
-@dp.message(AdminStates.wait_for_reseller_master_key)
-async def save_reseller_master_key(m: Message, state: FSMContext):
-    if ADMIN_ID <= 0 or m.from_user.id != ADMIN_ID:
-        return
-    set_setting("reseller_master_key", m.text.strip())
-    await m.answer("✅ Master key updated.", reply_markup=admin_kb(), parse_mode='HTML')
-    await state.clear()
-
-@dp.callback_query(F.data == "reseller_edit_user_agent")
-async def reseller_edit_user_agent(call: CallbackQuery, state: FSMContext):
-    if ADMIN_ID <= 0 or call.from_user.id != ADMIN_ID:
-        return
-    await call.message.edit_text("🧭 Send the new <b>User-Agent</b> string:", reply_markup=admin_back_kb(), parse_mode='HTML')
-    await state.set_state(AdminStates.wait_for_reseller_user_agent)
-
-@dp.message(AdminStates.wait_for_reseller_user_agent)
-async def save_reseller_user_agent(m: Message, state: FSMContext):
-    if ADMIN_ID <= 0 or m.from_user.id != ADMIN_ID:
-        return
-    set_setting("reseller_user_agent", m.text.strip())
-    await m.answer("✅ User-Agent updated.", reply_markup=admin_kb(), parse_mode='HTML')
-    await state.clear()
 
 @dp.callback_query(F.data.startswith("delete_p_"))
 async def admin_delete_product(call: CallbackQuery):
