@@ -769,6 +769,8 @@ class AdminStates(StatesGroup):
     add_prod_key_type = State()
     bulk_prod_category = State()
     bulk_prod_rows = State()
+    rename_product_group = State()
+    edit_plan_value = State()
     
     edit_prod_field = State()
     wait_for_new_value = State()
@@ -2931,21 +2933,154 @@ async def bulk_products_category(call: CallbackQuery, state: FSMContext):
     if ADMIN_ID <= 0 or call.from_user.id != ADMIN_ID:
         return
     category = call.data.split("bulkprod_cat_", 1)[1]
-    await state.update_data(bulk_category=category)
+    await state.clear()
+    db_query("INSERT INTO categories (name, created_at) VALUES (?, ?) ON CONFLICT (name) DO NOTHING",
+             (category, int(time.time())))
+    groups = db_query(
+        "SELECT panel_name, COUNT(*) FROM products WHERE category=? AND is_active=1 GROUP BY panel_name ORDER BY panel_name",
+        (category,), fetchall=True) or []
+    kb = InlineKeyboardMarkup(inline_keyboard=[])
+    for group, count in groups:
+        label = f"{group or 'Unnamed Product'} ({count} plans)"
+        kb.inline_keyboard.append([InlineKeyboardButton(text=label[:60], callback_data=f"prodgroup_{category}|{group or ''}", style="primary")])
+    kb.inline_keyboard.append([InlineKeyboardButton(text="➕ Add New Product", callback_data=f"newprod_{category}", style="success")])
+    kb.inline_keyboard.append([InlineKeyboardButton(text="⬅ Categories", callback_data="admin_add_prod", style="danger")])
+    await call.message.edit_text(f"📁 <b>{html.escape(category)}</b>\\nChoose a product or add a new product.", reply_markup=kb, parse_mode="HTML")
+    await call.answer()
+
+
+@dp.callback_query(F.data.startswith("newprod_"))
+async def new_product_group(call: CallbackQuery, state: FSMContext):
+    if ADMIN_ID <= 0 or call.from_user.id != ADMIN_ID: return
+    category = call.data[len("newprod_"):]
+    await state.update_data(bulk_category=category, product_group=None)
     await state.set_state(AdminStates.bulk_prod_rows)
     await call.message.edit_text(
-        "📋 <b>Paste products in CSV format</b> (one product per line):\n\n"
-        "<code>PID,product_name,duration,customer_price,reseller_price</code>\n"
-        "<code>PID,product_name,duration,customer_price</code>\n\n"
-        "Example:\n"
-        "<code>62,Migul Pro,1 Day,15,12\n"
-        "63,Migul Pro,7 Days,50,40\n"
-        "64,AlphaRegedit,1 Day,25</code>\n\n"
-        "If reseller_price is omitted, it will be saved as <b>Not set</b>.\n"
-        "All rows will use the selected category. Product name becomes the panel name.",
-        reply_markup=admin_back_kb(), parse_mode="HTML"
-    )
+        "➕ <b>Add New Product / Plans</b>\\nPaste CSV rows (one plan per line):\\n\\n"
+        "<code>PID,product_name,duration,customer_price,reseller_price</code>\\n"
+        "<code>PID,product_name,duration,customer_price</code>\\n\\n"
+        "Reseller price blank/omitted = <b>Not Set</b>.",
+        reply_markup=admin_back_kb(), parse_mode="HTML")
     await call.answer()
+
+
+@dp.callback_query(F.data.startswith("prodgroup_"))
+async def open_product_group(call: CallbackQuery):
+    if ADMIN_ID <= 0 or call.from_user.id != ADMIN_ID: return
+    payload = call.data[len("prodgroup_"):]
+    category, _, group = payload.partition("|")
+    rows = db_query("SELECT id,name,product_pid,duration_string,price_inr,reseller_price FROM products WHERE category=? AND COALESCE(panel_name,'')=? AND is_active=1 ORDER BY id",
+                    (category, group), fetchall=True) or []
+    kb = InlineKeyboardMarkup(inline_keyboard=[])
+    for row in rows:
+        kb.inline_keyboard.append([InlineKeyboardButton(
+            text=f"{row[3] or row[1]} | ₹{row[4]}",
+            callback_data=f"plan_{row[0]}", style="primary")])
+    kb.inline_keyboard.append([InlineKeyboardButton(text="✏️ Rename Product", callback_data=f"renamegrp_{category}|{group}", style="primary")])
+    kb.inline_keyboard.append([InlineKeyboardButton(text="➕ Add Plan", callback_data=f"addplan_{category}|{group}", style="success")])
+    kb.inline_keyboard.append([InlineKeyboardButton(text="⬅ Back", callback_data=f"bulkprod_cat_{category}", style="danger")])
+    await call.message.edit_text(f"📦 <b>{html.escape(group or 'Unnamed Product')}</b>\\nSelect a plan to edit.", reply_markup=kb, parse_mode="HTML")
+    await call.answer()
+
+
+@dp.callback_query(F.data.startswith("addplan_"))
+async def add_plan_to_group(call: CallbackQuery, state: FSMContext):
+    if ADMIN_ID <= 0 or call.from_user.id != ADMIN_ID: return
+    category, _, group = call.data[len("addplan_"):].partition("|")
+    await state.update_data(bulk_category=category, product_group=group)
+    await state.set_state(AdminStates.bulk_prod_rows)
+    await call.message.edit_text(
+        "➕ <b>Add Plan</b>\\nPaste rows for this product:\\n"
+        "<code>PID,product_name,duration,customer_price,reseller_price</code> or "
+        "<code>PID,product_name,duration,customer_price</code>\\n"
+        "You can paste multiple rows. Reseller price omitted = <b>Not Set</b>.",
+        reply_markup=admin_back_kb(), parse_mode="HTML")
+    await call.answer()
+
+
+@dp.callback_query(F.data.startswith("plan_"))
+async def plan_detail(call: CallbackQuery):
+    if ADMIN_ID <= 0 or call.from_user.id != ADMIN_ID: return
+    plan_id = int(call.data.split("_",1)[1])
+    p = db_query("SELECT id,panel_name,name,product_pid,duration_string,price_inr,reseller_price,category FROM products WHERE id=?",
+                 (plan_id,), fetchone=True)
+    if not p: return await call.answer("Plan not found", show_alert=True)
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="Edit Customer Price", callback_data=f"planedit_{plan_id}_price")],
+        [InlineKeyboardButton(text="Edit Reseller Price", callback_data=f"planedit_{plan_id}_rprice")],
+        [InlineKeyboardButton(text="Edit PID", callback_data=f"planedit_{plan_id}_pid")],
+        [InlineKeyboardButton(text="Delete Plan", callback_data=f"plandel_{plan_id}", style="danger")],
+        [InlineKeyboardButton(text="Back", callback_data=f"prodgroup_{p[7]}|{p[1] or ''}")]])
+    await call.message.edit_text(
+        f"📦 <b>{html.escape(str(p[1] or p[2]))}</b>\\nPlan: {html.escape(str(p[4] or p[2]))}\\n"
+        f"PID: <code>{p[3] or 'Missing'}</code>\\nCustomer: ₹{p[5]}\\n"
+        f"Reseller: {'Not Set' if not p[6] or float(p[6])<=0 else '₹'+str(p[6])}",
+        reply_markup=kb, parse_mode="HTML")
+    await call.answer()
+
+
+@dp.callback_query(F.data.startswith("planedit_"))
+async def plan_edit_prompt(call: CallbackQuery, state: FSMContext):
+    if ADMIN_ID <= 0 or call.from_user.id != ADMIN_ID: return
+    _, pid, field = call.data.split("_")
+    await state.update_data(edit_plan_id=int(pid), edit_plan_field=field)
+    await state.set_state(AdminStates.edit_plan_value)
+    label = {"price":"customer price","rprice":"reseller price","pid":"AdminShops PID"}[field]
+    await call.message.edit_text(f"Send new {label}. Send 0 for reseller price to reset it to Not Set.", reply_markup=admin_back_kb())
+    await call.answer()
+
+
+@dp.message(AdminStates.edit_plan_value)
+async def plan_edit_save(message: Message, state: FSMContext):
+    if ADMIN_ID <= 0 or message.from_user.id != ADMIN_ID: return
+    data = await state.get_data()
+    field = data.get("edit_plan_field")
+    raw = (message.text or "").strip()
+    try:
+        if field == "pid":
+            if not raw.isdigit() or int(raw) <= 0: raise ValueError()
+            col, value = "product_pid", raw
+        else:
+            value = float(raw)
+            if value < 0 or (field == "price" and value == 0): raise ValueError()
+            col = "price_inr" if field == "price" else "reseller_price"
+        db_query(f"UPDATE products SET {col}=? WHERE id=?", (value, data["edit_plan_id"]))
+        await message.answer("✅ Plan updated.")
+    except Exception:
+        await message.answer("❌ Invalid value. Try again.")
+        return
+    await state.clear()
+
+
+@dp.callback_query(F.data.startswith("plandel_"))
+async def delete_plan(call: CallbackQuery):
+    if ADMIN_ID <= 0 or call.from_user.id != ADMIN_ID: return
+    plan_id = int(call.data.split("_",1)[1])
+    db_query("UPDATE products SET is_active=0 WHERE id=?", (plan_id,))
+    await call.answer("Plan deleted")
+    await call.message.edit_text("🗑 Plan deleted. Reopen the product to see remaining plans.")
+
+
+@dp.callback_query(F.data.startswith("renamegrp_"))
+async def rename_group_prompt(call: CallbackQuery, state: FSMContext):
+    if ADMIN_ID <= 0 or call.from_user.id != ADMIN_ID: return
+    category, _, old = call.data[len("renamegrp_"):].partition("|")
+    await state.update_data(rename_category=category, rename_old=old)
+    await state.set_state(AdminStates.rename_product_group)
+    await call.message.edit_text("Send the new product name. This renames all plans in this product.", reply_markup=admin_back_kb())
+    await call.answer()
+
+
+@dp.message(AdminStates.rename_product_group)
+async def rename_group_save(message: Message, state: FSMContext):
+    if ADMIN_ID <= 0 or message.from_user.id != ADMIN_ID: return
+    data = await state.get_data()
+    new_name = (message.text or "").strip()
+    if not new_name or len(new_name)>80: return await message.answer("Enter a product name up to 80 characters.")
+    db_query("UPDATE products SET panel_name=? WHERE category=? AND COALESCE(panel_name,'')=?",
+             (new_name, data["rename_category"], data["rename_old"]))
+    await state.clear()
+    await message.answer("✅ Product renamed.")
 
 
 @dp.message(AdminStates.bulk_prod_rows)
@@ -2959,11 +3094,12 @@ async def bulk_products_import(m: Message, state: FSMContext):
 
     data = await state.get_data()
     category = data.get("bulk_category")
-    category_row = db_query("SELECT name FROM categories WHERE name=?", (category,), fetchone=True) if category else None
-    if not category_row:
-        await state.clear()
-        await m.answer("❌ Category session expired. Start Add Product again.")
+    if not category:
+        await m.answer("❌ Category missing. Open Add Product and select the category again.")
         return
+    # Keep category records in sync with legacy products and avoid false FSM-expired errors.
+    db_query("INSERT INTO categories (name, created_at) VALUES (?, ?) ON CONFLICT (name) DO NOTHING",
+             (category, int(time.time())))
 
     conn = pg_connect()
     added, errors = [], []
@@ -2996,12 +3132,13 @@ async def bulk_products_import(m: Message, state: FSMContext):
                 continue
 
             # Existing schema: product_name -> panel_name; duration -> package name/duration.
+            selected_group = data.get("product_group") or product_name
             cur.execute(
                 "INSERT INTO products "
                 "(category, panel_name, name, price_inr, reseller_price, stock, apk_link, validity, "
                 "device_limit, product_pid, duration_string, key_type) "
                 "VALUES (?, ?, ?, ?, ?, 0, '', ?, '1 Device', ?, ?, 'V2')",
-                (category, product_name, duration, customer_price, reseller_price,
+                (category, selected_group, duration, customer_price, reseller_price,
                  duration, api_pid, duration)
             )
             added.append(f"{api_pid} — {product_name} — {duration}")
@@ -3025,7 +3162,10 @@ async def bulk_products_import(m: Message, state: FSMContext):
         summary += "\n\n⚠️ <b>Skipped rows:</b>\n" + "\n".join(f"• {x}" for x in errors[:20])
         if len(errors) > 20:
             summary += f"\n… and {len(errors)-20} more"
-    await m.answer(summary, parse_mode="HTML")
+    await m.answer(summary, parse_mode="HTML", reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="⬅ Back to Category", callback_data=f"bulkprod_cat_{category}", style="primary")],
+        [InlineKeyboardButton(text="Admin Home", callback_data="admin_panel_back", style="danger")]
+    ]))
 
 
 @dp.callback_query(F.data == "admin_categories")
@@ -3066,18 +3206,19 @@ async def admin_add_category_save(message: Message, state: FSMContext):
 
 @dp.callback_query(F.data == "admin_add_prod")
 async def add_prod_start(call: CallbackQuery, state: FSMContext):
-    """Single Add Product entry; choose category, then paste bulk CSV rows."""
     if ADMIN_ID <= 0 or call.from_user.id != ADMIN_ID:
         return
     await state.clear()
-    kb = InlineKeyboardMarkup(inline_keyboard=[])
     cats = db_query("SELECT name FROM categories ORDER BY name", fetchall=True) or []
     names = [str(x[0]) for x in cats] or list(FIXED_CATEGORIES)
-    for cat in names:
-        kb.inline_keyboard.append([InlineKeyboardButton(text=cat, callback_data=f"bulkprod_cat_{cat}", style="primary")])
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text=f"📁 {cat}", callback_data=f"bulkprod_cat_{cat}", style="primary")]
+        for cat in names
+    ])
     kb.inline_keyboard.append([InlineKeyboardButton(text="➕ Add New Category", callback_data="admin_add_category_from_product", style="success")])
-    kb.inline_keyboard.append([InlineKeyboardButton(text="Cancel", callback_data="admin_panel_back", style="danger")])
-    await call.message.edit_text("📦 <b>Add Product</b>\n\nChoose a category. Next, paste all plans together in CSV format.", reply_markup=kb, parse_mode='HTML')
+    kb.inline_keyboard.append([InlineKeyboardButton(text="Back", callback_data="admin_panel_back", style="danger")])
+    await call.message.edit_text("📦 <b>Product Categories</b>\\nSelect a category to manage its products.", reply_markup=kb, parse_mode="HTML")
+    await call.answer()
 
 @dp.callback_query(F.data.startswith("addprod_cat_"))
 async def add_prod_category_selected(call: CallbackQuery, state: FSMContext):
