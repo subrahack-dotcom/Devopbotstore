@@ -420,6 +420,24 @@ def init_db() -> None:
     ''')
     c.execute("INSERT INTO categories (name, created_at) SELECT DISTINCT category, 0 FROM products WHERE category IS NOT NULL AND TRIM(category)<>'' ON CONFLICT DO NOTHING")
 
+    # Parent product groups mirror Panel Army's Category -> Panel Name -> Packages structure.
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS product_groups (
+            id BIGSERIAL PRIMARY KEY,
+            category TEXT NOT NULL,
+            name TEXT NOT NULL,
+            is_active INTEGER DEFAULT 1,
+            created_at BIGINT DEFAULT 0,
+            UNIQUE(category, name)
+        )
+    """)
+    c.execute("""
+        INSERT INTO product_groups (category, name, is_active, created_at)
+        SELECT DISTINCT category, panel_name, 1, 0 FROM products
+        WHERE category IS NOT NULL AND TRIM(category)<>'' AND panel_name IS NOT NULL AND TRIM(panel_name)<>''
+        ON CONFLICT (category, name) DO NOTHING
+    """)
+
     c.execute('''
         CREATE TABLE IF NOT EXISTS product_keys (
             id BIGSERIAL PRIMARY KEY, 
@@ -770,6 +788,7 @@ class AdminStates(StatesGroup):
     bulk_prod_category = State()
     bulk_prod_rows = State()
     rename_product_group = State()
+    create_product_group = State()
     edit_plan_value = State()
     
     edit_prod_field = State()
@@ -2936,13 +2955,15 @@ async def bulk_products_category(call: CallbackQuery, state: FSMContext):
     await state.clear()
     db_query("INSERT INTO categories (name, created_at) VALUES (?, ?) ON CONFLICT (name) DO NOTHING",
              (category, int(time.time())))
+    # Keep old products visible and include newly created empty parent groups.
+    db_query("INSERT INTO product_groups (category,name,is_active,created_at) SELECT DISTINCT category,panel_name,1,0 FROM products WHERE category=? AND COALESCE(panel_name,'')<>'' ON CONFLICT (category,name) DO NOTHING", (category,))
     groups = db_query(
-        "SELECT panel_name, COUNT(*) FROM products WHERE category=? AND is_active=1 GROUP BY panel_name ORDER BY panel_name",
+        "SELECT g.name, COUNT(p.id) FROM product_groups g LEFT JOIN products p ON p.category=g.category AND p.panel_name=g.name AND p.is_active=1 WHERE g.category=? AND g.is_active=1 GROUP BY g.name ORDER BY g.name",
         (category,), fetchall=True) or []
     kb = InlineKeyboardMarkup(inline_keyboard=[])
     for group, count in groups:
-        label = f"{group or 'Unnamed Product'} ({count} plans)"
-        kb.inline_keyboard.append([InlineKeyboardButton(text=label[:60], callback_data=f"prodgroup_{category}|{group or ''}", style="primary")])
+        label = f"{group} ({count} plans)"
+        kb.inline_keyboard.append([InlineKeyboardButton(text=label[:60], callback_data=f"prodgroup_{category}|{group}", style="primary")])
     kb.inline_keyboard.append([InlineKeyboardButton(text="➕ Add New Product", callback_data=f"newprod_{category}", style="success")])
     kb.inline_keyboard.append([InlineKeyboardButton(text="⬅ Categories", callback_data="admin_add_prod", style="danger")])
     await call.message.edit_text(f"📁 <b>{html.escape(category)}</b>\\nChoose a product or add a new product.", reply_markup=kb, parse_mode="HTML")
@@ -2953,15 +2974,36 @@ async def bulk_products_category(call: CallbackQuery, state: FSMContext):
 async def new_product_group(call: CallbackQuery, state: FSMContext):
     if ADMIN_ID <= 0 or call.from_user.id != ADMIN_ID: return
     category = call.data[len("newprod_"):]
-    await state.update_data(bulk_category=category, product_group=None)
-    await state.set_state(AdminStates.bulk_prod_rows)
+    await state.clear()
+    await state.update_data(new_group_category=category)
+    await state.set_state(AdminStates.create_product_group)
     await call.message.edit_text(
-        "➕ <b>Add New Product / Plans</b>\\nPaste CSV rows (one plan per line):\\n\\n"
-        "<code>PID,product_name,duration,customer_price,reseller_price</code>\\n"
-        "<code>PID,product_name,duration,customer_price</code>\\n\\n"
-        "Reseller price blank/omitted = <b>Not Set</b>.",
+        f"➕ <b>Add New Product in {html.escape(category)}</b>\n\nSend product name, for example <code>DRIP WIRE</code>.\n\nAfter creating it, open the product to Rename, Add Plan, or Delete Product.",
         reply_markup=admin_back_kb(), parse_mode="HTML")
     await call.answer()
+
+
+@dp.message(AdminStates.create_product_group)
+async def save_new_product_group(message: Message, state: FSMContext):
+    if ADMIN_ID <= 0 or message.from_user.id != ADMIN_ID: return
+    data = await state.get_data()
+    name = " ".join((message.text or "").strip().split())
+    category = data.get("new_group_category")
+    if not name or len(name) > 80:
+        return await message.answer("❌ Product name must be between 1 and 80 characters.")
+    try:
+        db_query("INSERT INTO product_groups (category,name,is_active,created_at) VALUES (?,?,1,?) ON CONFLICT (category,name) DO UPDATE SET is_active=1",
+                 (category, name, int(time.time())))
+    except Exception:
+        logger.exception("Could not create product group")
+        return await message.answer("❌ Could not create product. Please try again.")
+    await state.clear()
+    await message.answer(
+        f"✅ Product <b>{html.escape(name)}</b> created.\nChoose Add Plan to add AdminShops PID and prices.",
+        parse_mode="HTML", reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="📦 Open Product", callback_data=f"prodgroup_{category}|{name}", style="success")],
+            [InlineKeyboardButton(text="⬅ Back to Category", callback_data=f"bulkprod_cat_{category}", style="primary")]
+        ]))
 
 
 @dp.callback_query(F.data.startswith("prodgroup_"))
@@ -2978,6 +3020,7 @@ async def open_product_group(call: CallbackQuery):
             callback_data=f"plan_{row[0]}", style="primary")])
     kb.inline_keyboard.append([InlineKeyboardButton(text="✏️ Rename Product", callback_data=f"renamegrp_{category}|{group}", style="primary")])
     kb.inline_keyboard.append([InlineKeyboardButton(text="➕ Add Plan", callback_data=f"addplan_{category}|{group}", style="success")])
+    kb.inline_keyboard.append([InlineKeyboardButton(text="🗑 Delete Product", callback_data=f"groupdel_confirm_{category}|{group}", style="danger")])
     kb.inline_keyboard.append([InlineKeyboardButton(text="⬅ Back", callback_data=f"bulkprod_cat_{category}", style="danger")])
     await call.message.edit_text(f"📦 <b>{html.escape(group or 'Unnamed Product')}</b>\\nSelect a plan to edit.", reply_markup=kb, parse_mode="HTML")
     await call.answer()
@@ -2996,6 +3039,36 @@ async def add_plan_to_group(call: CallbackQuery, state: FSMContext):
         "You can paste multiple rows. Reseller price omitted = <b>Not Set</b>.",
         reply_markup=admin_back_kb(), parse_mode="HTML")
     await call.answer()
+
+
+@dp.callback_query(F.data.startswith("groupdel_confirm_"))
+async def confirm_delete_product_group(call: CallbackQuery):
+    if ADMIN_ID <= 0 or call.from_user.id != ADMIN_ID: return
+    category, _, group = call.data[len("groupdel_confirm_"):].partition("|")
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="Yes, Delete Product", callback_data=f"groupdel_do_{category}|{group}", style="danger")],
+        [InlineKeyboardButton(text="Cancel", callback_data=f"prodgroup_{category}|{group}", style="primary")]
+    ])
+    await call.message.edit_text(
+        f"⚠️ Delete product <b>{html.escape(group)}</b>?\nAll its plans will be hidden from the store. Existing orders and transaction history will remain safe.",
+        reply_markup=kb, parse_mode="HTML")
+    await call.answer()
+
+
+@dp.callback_query(F.data.startswith("groupdel_do_"))
+async def delete_product_group(call: CallbackQuery):
+    if ADMIN_ID <= 0 or call.from_user.id != ADMIN_ID: return
+    category, _, group = call.data[len("groupdel_do_"):].partition("|")
+    db_query("UPDATE products SET is_active=0 WHERE category=? AND panel_name=?", (category, group))
+    db_query("UPDATE product_groups SET is_active=0 WHERE category=? AND name=?", (category, group))
+    await call.answer("Product deleted")
+    # Return to the selected category.
+    groups = db_query("SELECT g.name, COUNT(p.id) FROM product_groups g LEFT JOIN products p ON p.category=g.category AND p.panel_name=g.name AND p.is_active=1 WHERE g.category=? AND g.is_active=1 GROUP BY g.name ORDER BY g.name", (category,), fetchall=True) or []
+    kb = InlineKeyboardMarkup(inline_keyboard=[])
+    for name, count in groups:
+        kb.inline_keyboard.append([InlineKeyboardButton(text=f"{name} ({count} plans)"[:60], callback_data=f"prodgroup_{category}|{name}", style="primary")])
+    kb.inline_keyboard.extend([[InlineKeyboardButton(text="➕ Add New Product", callback_data=f"newprod_{category}", style="success")], [InlineKeyboardButton(text="⬅ Categories", callback_data="admin_add_prod", style="danger")]])
+    await call.message.edit_text(f"📁 <b>{html.escape(category)}</b>\nProduct deleted. Select another product or add a new one.", reply_markup=kb, parse_mode="HTML")
 
 
 @dp.callback_query(F.data.startswith("plan_"))
@@ -3079,6 +3152,8 @@ async def rename_group_save(message: Message, state: FSMContext):
     if not new_name or len(new_name)>80: return await message.answer("Enter a product name up to 80 characters.")
     db_query("UPDATE products SET panel_name=? WHERE category=? AND COALESCE(panel_name,'')=?",
              (new_name, data["rename_category"], data["rename_old"]))
+    db_query("UPDATE product_groups SET name=? WHERE category=? AND name=?",
+             (new_name, data["rename_category"], data["rename_old"]))
     await state.clear()
     await message.answer("✅ Product renamed.")
 
@@ -3133,6 +3208,8 @@ async def bulk_products_import(m: Message, state: FSMContext):
 
             # Existing schema: product_name -> panel_name; duration -> package name/duration.
             selected_group = data.get("product_group") or product_name
+            cur.execute("INSERT INTO product_groups (category,name,is_active,created_at) VALUES (?,?,1,?) ON CONFLICT (category,name) DO UPDATE SET is_active=1",
+                        (category, selected_group, int(time.time())))
             cur.execute(
                 "INSERT INTO products "
                 "(category, panel_name, name, price_inr, reseller_price, stock, apk_link, validity, "
