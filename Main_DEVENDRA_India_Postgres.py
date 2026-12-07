@@ -11,6 +11,7 @@ import aiohttp
 import hmac
 import hashlib
 import html
+import unicodedata
 import math
 import urllib.parse
 import uuid
@@ -287,16 +288,25 @@ def log_activity(user_id: int, action: str, details: str = "") -> None:
         logger.error(f"Failed to log activity: {e}")
 
 def get_emoji(slot: str, default_id: str = None) -> str:
-    stored = get_setting(f"emoji_{slot}", "")
-    emoji_id = stored if stored and stored.isdigit() else (default_id or DEFAULT_EMOJIS.get(slot, ""))
-    if emoji_id:
-        return f'<tg-emoji emoji-id="{emoji_id}">✨</tg-emoji>'
-    return "✨"
+    """Return ordinary Unicode emoji; no Telegram Premium/custom-emoji dependency."""
+    standard = {
+        "store_title": "✨", "product_store": "🛍️", "profile": "👤",
+        "add_balance": "💰", "history": "🧾", "tutorial": "📚",
+        "support": "🛟", "telegram": "✈️", "whatsapp": "📱",
+        "upi": "💳", "binance": "🟡", "info_icon": "ℹ️",
+        "check_icon": "✅", "checkbox_icon": "☑️", "shield_icon": "🛡️",
+        "money_icon": "💵", "redeem_icon": "🎟️", "wallet_left": "👛",
+        "wallet_right": "👛", "point_down": "👇", "reseller": "👑",
+        "vip": "🌟", "regular_user": "👤", "grid_id": "🆔",
+        "name": "📛", "account_level": "⭐", "global_stats": "📊",
+        "total_orders": "📦", "total_spent": "💸", "joined_grid": "📅",
+    }
+    return standard.get(slot, "✨")
 
-def get_emoji_icon(slot: str, default_id: str = None) -> str:
-    stored = get_setting(f"emoji_{slot}", "")
-    emoji_id = stored if stored and stored.isdigit() else (default_id or DEFAULT_EMOJIS.get(slot, ""))
-    return emoji_id
+
+def get_emoji_icon(slot: str, default_id: str = None):
+    """Custom emoji IDs are intentionally disabled for non-Premium compatibility."""
+    return None
 
 # ==============================================================================
 # 3. STRING RESOURCES – using placeholders for premium emojis
@@ -333,6 +343,8 @@ UI_TEXTS = {
 def get_ui_text(key: str, **kwargs) -> str:
     val = db_query("SELECT value FROM settings WHERE key=?", (f"ui_{key}",), fetchone=True)
     template = val[0] if val and val[0] else UI_TEXTS.get(key, "")
+    # Mathematical bold/italic Unicode alphabets are not consistently rendered by Telegram clients.
+    template = unicodedata.normalize("NFKD", template).replace("\\n", "\n")
 
     emoji_map = {
         '{store_title}': get_emoji('store_title'),
@@ -1182,6 +1194,7 @@ async def create_devendra_order(user_id: int, amount: float, order_id: str, mobi
         return {"status": "error", "message": "DEVENDRA/FamGateway API key is not configured"}
 
     payload = {
+        "api_key": token,
         "amount": round(float(amount), 2),
         "customer_name": f"Telegram User {user_id}",
         "customer_phone": mobile or "9999999999",
@@ -1728,7 +1741,8 @@ async def generate_devendra_order(user_id: int, inr_amount: float, message_obj: 
         return await message_obj.edit_text(f"❌ <b>Gateway Error:</b> {error_msg}", reply_markup=back_kb("gateway_inr"), parse_mode="HTML")
 
     data = result.get("data", {}) if isinstance(result.get("data"), dict) else {}
-    payment_url = data.get("checkout_url") or data.get("qr_url")
+    qr_url = str(data.get("qr_url") or "").strip()
+    payment_url = qr_url or str(data.get("checkout_url") or "").strip()
     upi_intent = data.get("upi_intent")
     gateway_order_id = str(data.get("order_id") or order_id)
     payable_amount = safe_float(data.get("payable_amount"), inr_amount)
@@ -1775,7 +1789,23 @@ async def generate_devendra_order(user_id: int, inr_amount: float, message_obj: 
     )
 
     log_activity(user_id, "GENERATE_INVOICE_DEVENDRA", f"Amount: {inr_amount}, Order ID: {order_id}")
-    await message_obj.edit_text(text, reply_markup=kb, parse_mode='HTML')
+    if qr_url.startswith(("https://", "http://")):
+        try:
+            await message_obj.delete()
+        except Exception:
+            pass
+        try:
+            await message_obj.answer_photo(photo=qr_url, caption=text, reply_markup=kb, parse_mode='HTML')
+        except Exception:
+            logger.exception("FamGateway QR image could not be sent for order %s", order_id)
+            await message_obj.answer(
+                text + "\n\n⚠️ QR image could not be displayed. Use the payment page button instead.",
+                reply_markup=kb, parse_mode='HTML'
+            )
+    else:
+        # Gateway may return a checkout link instead of a QR image; never send a broken photo.
+        text += "\n\n⚠️ QR image was not provided by the payment gateway. Use the payment page button instead."
+        await message_obj.edit_text(text, reply_markup=kb, parse_mode='HTML')
 
 @dp.callback_query(F.data.startswith("verify_"))
 async def manual_verify_callback(call: CallbackQuery):
@@ -2580,7 +2610,21 @@ async def noop_callback(call: CallbackQuery):
 
 @dp.callback_query(F.data == "menu_profile")
 async def show_profile(call: CallbackQuery):
-    u = db_query("SELECT user_id, first_name, account_type, balance, orders_count, spent, joined_date, is_reseller, reseller_since, total_saved, is_vip FROM users WHERE user_id=?", (call.from_user.id,), fetchone=True)
+    try:
+        u = db_query("SELECT user_id, first_name, account_type, balance, orders_count, spent, joined_date, is_reseller, reseller_since, total_saved, is_vip FROM users WHERE user_id=?", (call.from_user.id,), fetchone=True)
+        if not u:
+            db_query(
+                "INSERT INTO users (user_id, first_name, username, joined_date) VALUES (?, ?, ?, ?) ON CONFLICT (user_id) DO NOTHING",
+                (call.from_user.id, call.from_user.first_name or "Customer", call.from_user.username or "", datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
+            )
+            u = db_query("SELECT user_id, first_name, account_type, balance, orders_count, spent, joined_date, is_reseller, reseller_since, total_saved, is_vip FROM users WHERE user_id=?", (call.from_user.id,), fetchone=True)
+        if not u:
+            await call.answer("Profile is temporarily unavailable. Please try again.", show_alert=True)
+            return
+    except Exception:
+        logger.exception("Could not load profile for user %s", call.from_user.id)
+        await call.answer("Could not open your profile. Please try again.", show_alert=True)
+        return
     acc_type_display = []
     if u[7]: acc_type_display.append(f"{get_emoji('reseller')} Reseller")
     if u[10]: acc_type_display.append(f"{get_emoji('vip')} VIP")
@@ -2621,7 +2665,12 @@ async def show_profile(call: CallbackQuery):
         )],
         [InlineKeyboardButton(text="BACK", callback_data="back_main", icon_custom_emoji_id=get_emoji_icon("back"), style="danger")]
     ])
-    await call.message.edit_text(text, reply_markup=kb, parse_mode='HTML')
+    try:
+        await call.message.edit_text(text, reply_markup=kb, parse_mode='HTML')
+    except Exception:
+        logger.exception("Profile message edit failed for user %s", call.from_user.id)
+        await call.message.answer(text, reply_markup=kb, parse_mode='HTML')
+    await call.answer()
 
 @dp.callback_query(F.data == "redeem_coupon")
 async def redeem_coupon_start(call: CallbackQuery, state: FSMContext):
@@ -2966,7 +3015,7 @@ async def bulk_products_category(call: CallbackQuery, state: FSMContext):
         kb.inline_keyboard.append([InlineKeyboardButton(text=label[:60], callback_data=f"prodgroup_{category}|{group}", style="primary")])
     kb.inline_keyboard.append([InlineKeyboardButton(text="➕ Add New Product", callback_data=f"newprod_{category}", style="success")])
     kb.inline_keyboard.append([InlineKeyboardButton(text="⬅ Categories", callback_data="admin_add_prod", style="danger")])
-    await call.message.edit_text(f"📁 <b>{html.escape(category)}</b>\\nChoose a product or add a new product.", reply_markup=kb, parse_mode="HTML")
+    await call.message.edit_text(f"📁 <b>{html.escape(category)}</b>\nChoose a product or add a new product.", reply_markup=kb, parse_mode="HTML")
     await call.answer()
 
 
@@ -3022,7 +3071,7 @@ async def open_product_group(call: CallbackQuery):
     kb.inline_keyboard.append([InlineKeyboardButton(text="➕ Add Plan", callback_data=f"addplan_{category}|{group}", style="success")])
     kb.inline_keyboard.append([InlineKeyboardButton(text="🗑 Delete Product", callback_data=f"groupdel_confirm_{category}|{group}", style="danger")])
     kb.inline_keyboard.append([InlineKeyboardButton(text="⬅ Back", callback_data=f"bulkprod_cat_{category}", style="danger")])
-    await call.message.edit_text(f"📦 <b>{html.escape(group or 'Unnamed Product')}</b>\\nSelect a plan to edit.", reply_markup=kb, parse_mode="HTML")
+    await call.message.edit_text(f"📦 <b>{html.escape(group or 'Unnamed Product')}</b>\nSelect a plan to edit.", reply_markup=kb, parse_mode="HTML")
     await call.answer()
 
 
@@ -3033,9 +3082,9 @@ async def add_plan_to_group(call: CallbackQuery, state: FSMContext):
     await state.update_data(bulk_category=category, product_group=group)
     await state.set_state(AdminStates.bulk_prod_rows)
     await call.message.edit_text(
-        "➕ <b>Add Plan</b>\\nPaste rows for this product:\\n"
+        "➕ <b>Add Plan</b>\nPaste rows for this product:\n"
         "<code>PID,product_name,duration,customer_price,reseller_price</code> or "
-        "<code>PID,product_name,duration,customer_price</code>\\n"
+        "<code>PID,product_name,duration,customer_price</code>\n"
         "You can paste multiple rows. Reseller price omitted = <b>Not Set</b>.",
         reply_markup=admin_back_kb(), parse_mode="HTML")
     await call.answer()
@@ -3085,8 +3134,8 @@ async def plan_detail(call: CallbackQuery):
         [InlineKeyboardButton(text="Delete Plan", callback_data=f"plandel_{plan_id}", style="danger")],
         [InlineKeyboardButton(text="Back", callback_data=f"prodgroup_{p[7]}|{p[1] or ''}")]])
     await call.message.edit_text(
-        f"📦 <b>{html.escape(str(p[1] or p[2]))}</b>\\nPlan: {html.escape(str(p[4] or p[2]))}\\n"
-        f"PID: <code>{p[3] or 'Missing'}</code>\\nCustomer: ₹{p[5]}\\n"
+        f"📦 <b>{html.escape(str(p[1] or p[2]))}</b>\nPlan: {html.escape(str(p[4] or p[2]))}\n"
+        f"PID: <code>{p[3] or 'Missing'}</code>\nCustomer: ₹{p[5]}\n"
         f"Reseller: {'Not Set' if not p[6] or float(p[6])<=0 else '₹'+str(p[6])}",
         reply_markup=kb, parse_mode="HTML")
     await call.answer()
@@ -3294,7 +3343,7 @@ async def add_prod_start(call: CallbackQuery, state: FSMContext):
     ])
     kb.inline_keyboard.append([InlineKeyboardButton(text="➕ Add New Category", callback_data="admin_add_category_from_product", style="success")])
     kb.inline_keyboard.append([InlineKeyboardButton(text="Back", callback_data="admin_panel_back", style="danger")])
-    await call.message.edit_text("📦 <b>Product Categories</b>\\nSelect a category to manage its products.", reply_markup=kb, parse_mode="HTML")
+    await call.message.edit_text("📦 <b>Product Categories</b>\nSelect a category to manage its products.", reply_markup=kb, parse_mode="HTML")
     await call.answer()
 
 @dp.callback_query(F.data.startswith("addprod_cat_"))
