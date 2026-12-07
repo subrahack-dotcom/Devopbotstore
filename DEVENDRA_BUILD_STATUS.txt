@@ -1,0 +1,36 @@
+DEVENDRA PANEL STORE - BUILD STATUS
+
+This archive is a working source edit based on the supplied mymainPA-main source.
+
+Applied in this build:
+- Updated the customer-facing store branding to Devendra Panel Store.
+- Removed the How to Use button and its callback branch.
+- Reworked the customer home keyboard and removed Referral/Lucky Spin entries.
+- Replaced the customer-facing game picker with ROOT / NON ROOT store-type selection.
+- Added ROOT and NON ROOT catalogue scopes additively at startup; legacy game/category records are not deleted or renamed.
+- Removed purchase-feed broadcast delivery calls and the related notification helper.
+- Removed referral reward notification triggers and the related notification helper.
+- Removed Key Stock and Referral Reward Stock shortcuts from the admin landing keyboard.
+- Kept the existing FamGateway integration files, payment webhook and five-minute QR monitoring flow intact.
+
+IMPORTANT LIMITATIONS - NOT YET COMPLETE:
+- Existing local-stock database models and some legacy stock-management handlers remain in the source. This build is NOT yet a fully AdminShops-only fulfillment conversion.
+- Referral/lucky-spin legacy database methods and some referral reward stock handlers may remain in the source; the customer-facing entry points and purchase reward triggers have been removed, but the feature is not fully excised from every admin route/schema.
+- Admin category/product/plan workflows still need a full end-to-end pass for ROOT and NON ROOT scopes.
+- The requested reseller registration-fee and minimum-wallet-balance settings have not yet been implemented.
+- The requested 3/4-column plan CSV format needs a dedicated integration and test pass.
+- Existing game/catalogue data is preserved. Legacy categories are not automatically reassigned to ROOT or NON ROOT because the intended mapping was not provided.
+
+VALIDATION:
+- main.py passes Python syntax compilation.
+- This is static validation only. No Telegram, Railway, PostgreSQL, FamGateway or AdminShops live transaction was performed.
+- Do not deploy this archive as a final production release until the outstanding items above are completed and tested.
+
+DATABASE:
+- No destructive database reset or table deletion is included.
+- Existing tables and order history are retained.
+
+CLEANUP IN THIS ARCHIVE:
+- Removed the unused alternate payment-provider module and its documentation.
+- Removed active ORM/API references to the old payment-link field. Existing PostgreSQL columns, if any, are not dropped by this change.
+- Removed obsolete historical update TXT files. Kept only the current build status and FamGateway integration instructions.
