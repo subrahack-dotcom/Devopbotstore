@@ -187,6 +187,11 @@ class Order(Base):
 async def init_db():
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        # Migrate only the old built-in contact; preserve any custom admin setting.
+        await conn.execute(text(
+            "UPDATE bot_settings SET value='@RootMasters' "
+            "WHERE key='support_username' AND value='@subro98'"
+        ))
         # Ensure legacy product columns exist before game/category backfills below.
         await conn.execute(text("ALTER TABLE products ADD COLUMN IF NOT EXISTS category VARCHAR(100) NOT NULL DEFAULT 'Other Products'"))
         await conn.execute(text("ALTER TABLE products ADD COLUMN IF NOT EXISTS game VARCHAR(80) NOT NULL DEFAULT 'Free Fire'"))

@@ -44,3 +44,11 @@ VISUAL + NAVIGATION UPDATE (2026-12-07):
 - Delivery messages are standalone and are not passed to navigation cleanup; delivery content has defensive protection markers.
 - Users retain full control to delete messages or clear their chat manually.
 - Validation: Python syntax compilation and ZIP integrity only; no live Telegram/Railway test was performed.
+
+
+WELCOME / EMOJI STYLE UPDATE (2026-12-07):
+- Applied the user's sample direction: decorated store masthead, personalized greeting, compact benefit list, and clear call to action.
+- Created a separate Devendra treatment using full-width masthead typography, small-caps copy, mixed emoji markers, and a structured account/navigation section.
+- Updated verification and primary menu copy to match.
+- Preserved existing bot features and DB; no schema reset or data migration included.
+- Validation: Python syntax compilation and ZIP integrity; no live Telegram/Railway test.
