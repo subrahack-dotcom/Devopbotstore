@@ -39,7 +39,7 @@ engine = create_async_engine(
     pool_timeout=_pool_timeout,
     pool_recycle=_pool_recycle,
     pool_use_lifo=True,
-    connect_args={"ssl": ("require" if os.getenv("DB_SSL", "require").lower() not in ("0", "false", "disable", "off") else False), "server_settings": {"application_name": "panel-army-bot"}},
+    connect_args={"ssl": ("require" if os.getenv("DB_SSL", "require").lower() not in ("0", "false", "disable", "off") else False), "server_settings": {"application_name": "devendra-panel-store-bot"}},
 )
 Session = async_sessionmaker(engine, expire_on_commit=False)
 
@@ -534,7 +534,7 @@ async def set_famgateway_order_id(order_id, famgateway_order_id):
     async with Session() as s:
         async with s.begin():
             o=await s.scalar(select(Order).where(Order.order_id==order_id).with_for_update())
-            if not o: raise ValueError("Panel Army order not found")
+            if not o: raise ValueError("Devendra Panel Store order not found")
             o.famgateway_order_id=str(famgateway_order_id)
             o.expires_at=datetime.now(timezone.utc)+timedelta(minutes=5)
 

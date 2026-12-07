@@ -34,3 +34,5 @@ CLEANUP IN THIS ARCHIVE:
 - Removed the unused alternate payment-provider module and its documentation.
 - Removed active ORM/API references to the old payment-link field. Existing PostgreSQL columns, if any, are not dropped by this change.
 - Removed obsolete historical update TXT files. Kept only the current build status and FamGateway integration instructions.
+
+RAILWAY STARTUP FIX (2026-12-07): Removed stale set_payment_link import from main.py. It was unused after Cashfree cleanup. Verified every symbol imported by main.py from db.py exists, and all Python files pass py_compile.

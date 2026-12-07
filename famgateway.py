@@ -1,4 +1,4 @@
-"""FamGateway dynamic UPI QR client for Panel Army Store."""
+"""FamGateway dynamic UPI QR client for Devendra Panel Store."""
 import asyncio
 import aiohttp
 from config import FAMGATEWAY_API_KEY, PUBLIC_BASE_URL
@@ -34,7 +34,7 @@ def _require_key():
         raise RuntimeError("FAMGATEWAY_API_KEY is not configured in Railway Variables")
 
 
-async def create_qr(amount: float, customer_name: str = "Customer", customer_phone: str = "", note: str = "Panel Army purchase"):
+async def create_qr(amount: float, customer_name: str = "Customer", customer_phone: str = "", note: str = "Devendra Panel Store purchase"):
     """Create a unique FamGateway dynamic QR for one local order."""
     _require_key()
     amount = round(float(amount), 2)
@@ -66,7 +66,7 @@ async def create_qr(amount: float, customer_name: str = "Customer", customer_pho
     if not order_id or not qr_url.startswith("https://famgateway.in/"):
         raise RuntimeError("FamGateway response is missing a valid order ID or QR image URL")
     if abs(returned_amount - amount) >= 0.005:
-        raise RuntimeError("FamGateway returned an amount that does not match the Panel Army order")
+        raise RuntimeError("FamGateway returned an amount that does not match the Devendra Panel Store order")
     return {
         "order_id": order_id, "qr_url": qr_url, "checkout_url": str(data.get("checkout_url") or ""),
         "upi_intent": str(data.get("upi_intent") or ""), "amount": returned_amount,

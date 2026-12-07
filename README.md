@@ -1,4 +1,4 @@
-# Panel Army Store
+# Devendra Panel Store
 
 Telegram storefront built with Python, aiogram and PostgreSQL.
 
