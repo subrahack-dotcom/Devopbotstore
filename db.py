@@ -1058,6 +1058,23 @@ async def set_reseller(user_id, enabled=True):
         u=await s.get(User,user_id)
         if u:u.is_reseller=enabled;await s.commit()
 
+
+async def list_resellers(limit=50):
+    """Return reseller accounts for the admin reseller-management screen."""
+    async with Session() as s:
+        stmt = (select(User)
+                .where(User.is_reseller == True)
+                .order_by(User.created_at.desc())
+                .limit(max(1, min(int(limit), 500))))
+        rows = (await s.scalars(stmt)).all()
+        return [{
+            "user_id": u.user_id,
+            "username": u.username,
+            "full_name": u.full_name,
+            "wallet_balance": float(u.wallet_balance or 0),
+            "created_at": u.created_at,
+        } for u in rows]
+
 async def credit_wallet(user_id, amount):
     async with Session() as s:
         async with s.begin():
@@ -1236,6 +1253,53 @@ async def create_coupon(code, discount_percent, usage_limit):
     async with Session() as s:
         if await s.get(Coupon,code):return False
         s.add(Coupon(code=code,discount_percent=discount_percent,usage_limit=usage_limit));await s.commit();return True
+
+
+async def list_coupons(limit=100):
+    """Return coupons for the admin coupon-management screen."""
+    async with Session() as s:
+        stmt = select(Coupon).order_by(Coupon.created_at.desc()).limit(max(1, min(int(limit), 500)))
+        rows = (await s.scalars(stmt)).all()
+        return [{
+            "code": c.code,
+            "discount_percent": c.discount_percent,
+            "usage_limit": c.usage_limit,
+            "used_count": c.used_count,
+            "active": bool(c.active),
+            "created_at": c.created_at,
+        } for c in rows]
+
+
+async def update_coupon(code, discount_percent=None, usage_limit=None, active=None):
+    """Update coupon fields; returns False if the coupon does not exist or values are invalid."""
+    code = str(code).upper().strip()
+    if discount_percent is not None:
+        try: discount_percent = int(discount_percent)
+        except (TypeError, ValueError): return False
+        if not 1 <= discount_percent <= 100: return False
+    if usage_limit is not None:
+        try: usage_limit = int(usage_limit)
+        except (TypeError, ValueError): return False
+        if usage_limit < 0: return False
+    async with Session() as s:
+        coupon = await s.get(Coupon, code)
+        if coupon is None: return False
+        if discount_percent is not None: coupon.discount_percent = discount_percent
+        if usage_limit is not None: coupon.usage_limit = usage_limit
+        if active is not None: coupon.active = bool(active)
+        await s.commit()
+        return True
+
+
+async def delete_coupon(code):
+    """Delete a coupon by its normalized code."""
+    code = str(code).upper().strip()
+    async with Session() as s:
+        coupon = await s.get(Coupon, code)
+        if coupon is None: return False
+        await s.delete(coupon)
+        await s.commit()
+        return True
 
 async def get_bot_settings():
     async with Session() as s:
