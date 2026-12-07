@@ -1023,9 +1023,15 @@ async def admin_menu(call:CallbackQuery,state:FSMContext):
         await state.set_state(AdminState.admin_input);await state.update_data(admin_action="wallet")
         msg="💰 <b>Wallet control</b>\nSend <code>USER_ID | AMOUNT</code>. Use a positive amount to credit and a negative amount to deduct."
     elif section=="products":
-        rows=[[InlineKeyboardButton(text=f"🎮 {g}",callback_data=f"ac:game:{game_hash(g)}",style="primary")] for g in await list_games()]
-        rows += [[InlineKeyboardButton(text="➕ Add game",callback_data="ac:gameadd",style="success")],[InlineKeyboardButton(text="⚙️ Manage games",callback_data="ac:gamemanage",style="primary")],[InlineKeyboardButton(text="🔎 Search categories / products",callback_data="ac:search",style="success")],[InlineKeyboardButton(text="🛡️ Back to admin menu",callback_data="stk:admin",style="primary")]] + admin_nav_rows()
-        await transition_screen(call, "📦 <b>PRODUCT MANAGEMENT</b>\n\n1. Choose a game\n2. Choose a category\n3. Manage existing products and plans.",reply_markup=InlineKeyboardMarkup(inline_keyboard=rows));await callback_answer(call);return
+        categories=await list_categories()
+        await state.update_data(all_product_category_refs=[{"game":c["game"],"name":c["name"]} for c in categories])
+        rows=[[InlineKeyboardButton(text=f"📁 {c['name']} · 🎮 {c['game']} · {c['count']} products",callback_data=f"ac:productcategory:{i}",style="primary")] for i,c in enumerate(categories)]
+        rows += [[InlineKeyboardButton(text="➕ Add category",callback_data="ac:addcategory",style="success")],
+                 [InlineKeyboardButton(text="🔎 Search categories / products",callback_data="ac:search",style="primary")],
+                 [InlineKeyboardButton(text="⚙️ Manage games",callback_data="ac:gamemanage",style="primary")],
+                 [InlineKeyboardButton(text="🛡️ Back to admin menu",callback_data="stk:admin",style="primary")]] + admin_nav_rows()
+        body="Choose a category to manage its products and plans." if categories else "No categories found yet. Add a category to get started."
+        await transition_screen(call, "📦 <b>PRODUCT MANAGEMENT</b>\n\n1. Choose a category\n2. Manage existing products and plans.\n\n"+body,reply_markup=InlineKeyboardMarkup(inline_keyboard=rows));await callback_answer(call);return
     elif section=="stock":
         rows=await admin_stock_summary()
         msg="🔑 <b>Key stock & inventory</b>\n\nChoose an existing category, product and plan. Create or edit catalogue items separately in Products & Plans.\n\n"+("\n".join(f"Plan {r['plan_id']}: {r['status']} — {r['count']}" for r in rows) if rows else "No stock records yet.")+"\n\n<b>Status guide</b>\n🟢 AVAILABLE — ready to sell\n🔴 SOLD — already delivered; never sell again\n♻️ DUPLICATE — quarantined duplicate/invalid key; excluded from stock\n⌛ EXPIRED — no longer available for sale."
@@ -1320,6 +1326,22 @@ async def show_admin_category_products(target, category, game=None):
              [InlineKeyboardButton(text="🗂️ Back to categories",callback_data="adm:products", style="primary")]]
     body=("No products in this category yet.\n\nTap ➕ Add product to create the first product." if not products else "Select a product or add a new one.")
     await target.edit_text(f"📁 <b>{html.escape(category)}</b>\n\n📦 <b>PRODUCTS</b>\n{body}",reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
+
+@dp.callback_query(F.data.startswith("ac:productcategory:"))
+async def ac_product_category_direct(call:CallbackQuery,state:FSMContext):
+    if not is_admin(call.from_user.id):
+        await callback_answer(call,"Admin only",show_alert=True);return
+    data=await state.get_data()
+    refs=data.get("all_product_category_refs",[])
+    try:
+        ref=refs[int(call.data.rsplit(":",1)[1])]
+        game=ref["game"]; name=ref["name"]
+    except (ValueError,IndexError,KeyError):
+        await callback_answer(call,"Category list changed. Please reopen Product Management.",show_alert=True);return
+    await state.update_data(admin_game=game,admin_category=name,stock_game=game)
+    await show_admin_category_products(call.message,name,game)
+    await callback_answer(call)
+
 
 @dp.callback_query(F.data.startswith("ac:category:"))
 async def ac_category_products(call:CallbackQuery,state:FSMContext):
