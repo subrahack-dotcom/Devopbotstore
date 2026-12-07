@@ -190,7 +190,7 @@ async def init_db():
         # Migrate only the old built-in contact; preserve any custom admin setting.
         await conn.execute(text(
             "UPDATE bot_settings SET value='@RootMasters' "
-            "WHERE key='support_username' AND value='@subro98'"
+            "WHERE key='support_username' AND value='@RootMasters'"
         ))
         # Flatten the old game-based catalogue into one global category hierarchy.
         # Keep the legacy game column for backward-compatible schema safety, but it
