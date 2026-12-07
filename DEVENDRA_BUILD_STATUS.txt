@@ -36,3 +36,11 @@ CLEANUP IN THIS ARCHIVE:
 - Removed obsolete historical update TXT files. Kept only the current build status and FamGateway integration instructions.
 
 RAILWAY STARTUP FIX (2026-12-07): Removed stale set_payment_link import from main.py. It was unused after Cashfree cleanup. Verified every symbol imported by main.py from db.py exists, and all Python files pass py_compile.
+
+
+VISUAL + NAVIGATION UPDATE (2026-12-07):
+- Added a distinct editorial marketplace writing style and symbol-led customer navigation.
+- Callback-driven screen changes send the next screen first, then attempt to delete the prior clicked navigation message.
+- Delivery messages are standalone and are not passed to navigation cleanup; delivery content has defensive protection markers.
+- Users retain full control to delete messages or clear their chat manually.
+- Validation: Python syntax compilation and ZIP integrity only; no live Telegram/Railway test was performed.

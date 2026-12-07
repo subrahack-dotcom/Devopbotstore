@@ -221,16 +221,17 @@ def admin_nav_rows():
     return []
 
 def main_keyboard(is_reseller=False):
+    # A compact, symbol-led identity created specifically for Devendra.
     rows=[
-        [InlineKeyboardButton(text="🛍️ Browse Store",callback_data="shop", style="primary")],
-        [InlineKeyboardButton(text="📦 My Orders",callback_data="orders", style="primary"),InlineKeyboardButton(text="👤 My Account",callback_data="profile", style="primary")],
-        [InlineKeyboardButton(text="💰 Add Balance",callback_data="balance", style="primary")],
+        [InlineKeyboardButton(text="◈ Explore marketplace",callback_data="shop", style="primary")],
+        [InlineKeyboardButton(text="▤ Purchase history",callback_data="orders", style="primary"),InlineKeyboardButton(text="◎ Account",callback_data="profile", style="primary")],
+        [InlineKeyboardButton(text="＋ Add funds",callback_data="balance", style="primary")],
     ]
     if is_reseller:
-        rows.append([InlineKeyboardButton(text="⚡ Reseller Dashboard",callback_data="reseller", style="primary")])
+        rows.append([InlineKeyboardButton(text="⌘ Reseller workspace",callback_data="reseller", style="primary")])
     rows.extend([
-        [InlineKeyboardButton(text="📥 Downloads",callback_data="downloads", style="primary")],
-        [InlineKeyboardButton(text="🎧 Support",callback_data="support", style="primary")],
+        [InlineKeyboardButton(text="⇩ My deliveries",callback_data="downloads", style="primary")],
+        [InlineKeyboardButton(text="↗ Contact support",callback_data="support", style="primary")],
     ])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
@@ -238,31 +239,37 @@ def store_welcome(name="Customer", custom_message=None):
     safe=html.escape(name or "Customer")
     if custom_message:
         return html.escape(str(custom_message))
-    return ("🏪 ━━ Devendra Panel Store ━━ 🏪\n\n" f"👋 Welcome, {safe}!\n\n"
-            "⭐ ━ STORE HIGHLIGHTS ━ ⭐\n\n│ 🔑 Digital Products\n│ ⚡ Instant Delivery 24/7\n│ 🔒 100% Secure Payment\n│ 💰 Best Prices Guaranteed\n│ 📞 Professional Support\n\n━━━━━━━━━━━━━━━━━━━━━\n\n🚀 Tap Shop Now to Start!")
+    return ("<b>DEVENDRA  /  DIGITAL MARKET</b>\n"
+            "<i>Tools and access, without the clutter.</i>\n\n"
+            f"Welcome in, <b>{safe}</b>.\n\n"
+            "⟡ <b>One place to manage your digital purchases</b>\n"
+            "▸ Browse curated plans\n▸ Pay through your preferred method\n"
+            "▸ Receive your delivery directly in chat\n\n"
+            "<code>MARKETPLACE  •  ACCOUNT  •  SUPPORT</code>\n\n"
+            "Choose where you would like to go.")
 
 def home_keyboard():
-    return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🛍️ Open Shop Menu",callback_data="home", style="primary")]])
+    return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="◈ Open marketplace",callback_data="home", style="primary")]])
 
 def quantity_keyboard(plan_id, product_id):
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="1",callback_data=f"qty:{plan_id}:1", style="primary"),InlineKeyboardButton(text="5",callback_data=f"qty:{plan_id}:5", style="primary"),InlineKeyboardButton(text="10",callback_data=f"qty:{plan_id}:10", style="primary"),InlineKeyboardButton(text="15",callback_data=f"qty:{plan_id}:15", style="primary")],
         [InlineKeyboardButton(text="✍️ Custom Quantity",callback_data=f"qtycustom:{plan_id}", style="primary")],
-        [InlineKeyboardButton(text="🔙 Back",callback_data=f"product:{product_id}", style="primary")]])
+        [InlineKeyboardButton(text="← Back",callback_data=f"product:{product_id}", style="primary")]])
 
 def quantity_payment_keyboard(plan_id, quantity, amount, balance, product_id=None):
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text=f"✅ Pay with Wallet (₹{amount:.2f}) · Balance ₹{balance:.2f}",callback_data=f"wallet:{plan_id}:{quantity}", style="primary")],
         [InlineKeyboardButton(text="💳 Pay with Paytm/UPI (INR)",callback_data=f"upi:{plan_id}:{quantity}", style="success")],
         [InlineKeyboardButton(text="📦 Bulk Purchase",callback_data=f"bulk:{plan_id}", style="success")],
-        [InlineKeyboardButton(text="🔙 Back",callback_data=f"product:{product_id or plan_id}", style="primary")]])
+        [InlineKeyboardButton(text="← Back",callback_data=f"product:{product_id or plan_id}", style="primary")]])
 
 def topup_amount_keyboard(minimum=10):
     amounts=sorted({float(x) for x in (10,20,50,100) if float(x)>=minimum} | {float(minimum)})[:4]
     buttons=[InlineKeyboardButton(text=f"₹{amount:g}",callback_data=f"topup:{amount:g}",style="primary") for amount in amounts]
     rows=[buttons[i:i+2] for i in range(0,len(buttons),2)]
     rows.append([InlineKeyboardButton(text="✍️ Custom Amount",callback_data="topup:custom",style="primary")])
-    rows.append([InlineKeyboardButton(text="🔙 Dashboard",callback_data="home",style="primary")])
+    rows.append([InlineKeyboardButton(text="← Dashboard",callback_data="home",style="primary")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 def game_hash(name):
@@ -270,9 +277,9 @@ def game_hash(name):
 
 def store_type_keyboard():
     return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="🌱 NON ROOT",callback_data="storetype:NON ROOT",style="primary")],
-        [InlineKeyboardButton(text="👑 ROOT",callback_data="storetype:ROOT",style="primary")],
-        [InlineKeyboardButton(text="↩️ Main Menu",callback_data="home",style="primary")],
+        [InlineKeyboardButton(text="⌁ NON ROOT",callback_data="storetype:NON ROOT",style="primary")],
+        [InlineKeyboardButton(text="⬡ ROOT",callback_data="storetype:ROOT",style="primary")],
+        [InlineKeyboardButton(text="← Dashboard",callback_data="home",style="primary")],
     ])
 
 def category_keyboard(categories, game="Free Fire"):
@@ -310,7 +317,7 @@ def price_details(p,user):
     value=_role_price(p,reseller)
     price_label="👑 Reseller Price" if reseller else "🏷️ Price"
     price_text=f"₹{value:.2f}" if value is not None else "Not Set"
-    return "\n".join([f"🎮 <b>{html.escape(p['product_name'])} — {html.escape(p['duration'])}</b>","━━━━━━━━━━━━━━━━━━","⚡ <b>PLAN DETAILS:</b>",f"🔹 {html.escape(p['duration'])}",f"{price_label}: {price_text}","━━━━━━━━━━━━━━━━━━","🎯 Select your plan below:"])
+    return "\n".join([f"<b>{html.escape(p['product_name'])}</b>  /  {html.escape(p['duration'])}","<code>────────────────────</code>","⚡ <b>PLAN DETAILS:</b>",f"🔹 {html.escape(p['duration'])}",f"{price_label}: {price_text}","<code>────────────────────</code>","Choose an option to continue."])
 
 def plan_keyboard(product,user=None):
     reseller=bool(user and user["is_reseller"])
@@ -319,13 +326,37 @@ def plan_keyboard(product,user=None):
         value=_role_price(plan,reseller)
         label=f"🔑 [{plan['duration']}] » {f'₹{value:.2f}' if value is not None else 'Not Set'}"
         rows.append([InlineKeyboardButton(text=label,callback_data=f"plan:{plan['id']}", style="primary")])
-    rows.append([InlineKeyboardButton(text="🔙 Back to Shop",callback_data="shop", style="primary")])
+    rows.append([InlineKeyboardButton(text="← Marketplace",callback_data="shop", style="primary")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 def success_message(game,duration,quantity,key):
+    # Standalone delivery message: never included in navigation cleanup.
     keys=html.escape(key or "")
-    return ("✅ <b>Payment Successful!</b>\n\n"
-            f"🎮 Game: {html.escape(game)}\n⏳ Duration: {html.escape(duration)}\n📦 Quantity: {quantity}\n🔑 Key: <code>{keys}</code>\n\n🙏 Thank you for your purchase!")
+    return ("✦ <b>YOUR DIGITAL DELIVERY</b>\n"
+            "<code>────────────────────</code>\n\n"
+            f"<b>Item</b>      {html.escape(game)}\n"
+            f"<b>Validity</b>  {html.escape(duration)}\n"
+            f"<b>Quantity</b>  {quantity}\n\n"
+            "<b>ACCESS CREDENTIAL</b>\n"
+            f"<pre>{keys}</pre>\n"
+            "<code>────────────────────</code>\n"
+            "<i>Keep this message for your records. You may delete it yourself.</i>")
+
+async def transition_screen(call: CallbackQuery, text: str, reply_markup=None):
+    """Replace a clicked navigation screen without touching delivery messages."""
+    if not call.message:
+        return None
+    new_message = await bot.send_message(call.message.chat.id, text, reply_markup=reply_markup)
+    old = call.message
+    old_text = old.text or old.caption or ""
+    protected = ("<code>", "<pre>", "ACCESS CREDENTIAL", "YOUR DIGITAL DELIVERY", "Key:")
+    if not any(marker.lower() in old_text.lower() for marker in protected):
+        try:
+            await bot.delete_message(old.chat.id, old.message_id)
+        except Exception:
+            log.debug("Could not delete previous navigation message %s", old.message_id)
+    return new_message
+
 
 # Telegram requires callback queries to be acknowledged quickly. A tiny bounded
 # cache avoids a second database lookup on rapid taps; changes are invalidated on ban/unban.
@@ -427,7 +458,7 @@ async def save_start_contact(message:Message,state:FSMContext):
 async def shop(call:CallbackQuery):
     blocked=await setting_access_message(call.from_user.id)
     if blocked: await callback_answer(call,blocked,show_alert=True); return
-    await call.message.edit_text("🛍️ <b>DEVENDRA PANEL STORE</b>\n\nChoose your product type:",reply_markup=store_type_keyboard())
+    await transition_screen(call, "<b>MARKET / COLLECTIONS</b>\n<i>Select the environment you need.</i>\n\nChoose a catalogue:",reply_markup=store_type_keyboard())
     await callback_answer(call)
 
 @dp.callback_query(F.data.startswith("storetype:"))
@@ -439,9 +470,9 @@ async def customer_choose_store_type(call:CallbackQuery):
         await callback_answer(call,"Invalid store type.",show_alert=True); return
     cats=await list_categories(game=game)
     if not cats:
-        await call.message.edit_text(f"<b>{html.escape(game)}</b>\n\nNo categories are available yet. Please check back soon.",reply_markup=store_type_keyboard())
+        await transition_screen(call, f"<b>{html.escape(game)}</b>\n\nNo categories are available yet. Please check back soon.",reply_markup=store_type_keyboard())
     else:
-        await call.message.edit_text(f"<b>{html.escape(game)}</b>\n\n📂 Choose a category:",reply_markup=category_keyboard(cats,game))
+        await transition_screen(call, f"<b>{html.escape(game)}</b>\n\n📂 Choose a category:",reply_markup=category_keyboard(cats,game))
     await callback_answer(call)
 
 @dp.callback_query(F.data.startswith("category:"))
@@ -461,7 +492,7 @@ async def category(call:CallbackQuery):
         await callback_answer(call, "Category list changed. Please open the shop again.", show_alert=True);return
     products=await list_products(category=name,game=game)
     if not products:
-        await call.message.edit_text(
+        await transition_screen(call, 
             f"📂 <b>{html.escape(name)}</b>\n\nThere are no products in this category yet. Please check back later.",
             reply_markup=InlineKeyboardMarkup(inline_keyboard=[
                 [InlineKeyboardButton(text="🔙 Categories",callback_data=f"storetype:{game}",style="primary")]
@@ -470,7 +501,7 @@ async def category(call:CallbackQuery):
         await callback_answer(call);return
     kb=product_keyboard(products)
     kb.inline_keyboard[-1]=[InlineKeyboardButton(text="🔙 Categories",callback_data=f"storetype:{game}",style="primary")]
-    await call.message.edit_text(f"🎮 <b>{html.escape(game.upper())}</b> · 📂 <b>{html.escape(name.upper())}</b>\n\n✨ Available Products\n\n💎 Premium Keys\n⚡ Instant Delivery\n🔒 Secure Payment\n📞 Support\n\n🛒 Select a product below:",reply_markup=kb)
+    await transition_screen(call, f"<b>{html.escape(game.upper())}  /  {html.escape(name.upper())}</b>\n\n<i>Available in this collection</i>\n\nSelect an item to inspect its options.",reply_markup=kb)
     await callback_answer(call)
 
 @dp.callback_query(F.data.startswith("feedproduct:"))
@@ -491,14 +522,14 @@ async def feed_product_view(call:CallbackQuery):
         return
     user=await get_user(call.from_user.id)
     reseller=bool(user and user['is_reseller'])
-    lines=[f"🏪 <b>DEVENDRA PANEL STORE</b>",f"🎮 <b>{html.escape(p['name'])}</b>","━━━━━━━━━━━━━━━━━━","⚡ <b>AVAILABLE PLANS:</b>"]
+    lines=[f"🏪 <b>DEVENDRA PANEL STORE</b>",f"🎮 <b>{html.escape(p['name'])}</b>","<code>────────────────────</code>","<b>AVAILABLE OPTIONS</b>"]
     for pl in p['plans']:
         own_price=_role_price(pl,reseller)
         price_text=f"₹{own_price:.2f}" if own_price is not None else "Not Set"
-        lines.extend([f"\n┌ 🔹 {html.escape(pl['duration'])}","│ 📊 Status: ✅ Online"])
-        lines.append(("└ 👑 Reseller: " if reseller else "└ 🏷️ Price: ")+price_text)
-    lines.extend(["━━━━━━━━━━━━━━━━━━","🎯 Select your plan below:"])
-    await call.message.answer("\n".join(lines),reply_markup=plan_keyboard(p,user))
+        lines.extend([f"\n◈ <b>{html.escape(pl['duration'])}</b>","  Status  ·  Available"])
+        lines.append(("  Partner rate  ·  " if reseller else "  Price  ·  ")+price_text)
+    lines.extend(["<code>────────────────────</code>","Choose an option to continue."])
+    await transition_screen(call, "\n".join(lines),reply_markup=plan_keyboard(p,user))
     await callback_answer(call)
 
 
@@ -510,19 +541,19 @@ async def product_view(call:CallbackQuery):
     if not p:
         await callback_answer(call, "Product not found.",show_alert=True);return
     if p.get("maintenance"):
-        await call.message.edit_text(f"🛠️ <b>{html.escape(p['name'])} is under maintenance.</b>\nPlease check back later.",reply_markup=home_keyboard()); return
+        await transition_screen(call, f"🛠️ <b>{html.escape(p['name'])} is under maintenance.</b>\nPlease check back later.",reply_markup=home_keyboard()); return
     user=await get_user(call.from_user.id)
     reseller=bool(user and user['is_reseller'])
     visible_plans=p['plans']
-    lines=[f"🏪 <b>DEVENDRA PANEL STORE</b>",f"🎮 <b>{html.escape(p['name'])}</b>","━━━━━━━━━━━━━━━━━━","⚡ <b>AVAILABLE PLANS:</b>"]
+    lines=[f"🏪 <b>DEVENDRA PANEL STORE</b>",f"🎮 <b>{html.escape(p['name'])}</b>","<code>────────────────────</code>","<b>AVAILABLE OPTIONS</b>"]
     for pl in visible_plans:
         own_price=_role_price(pl,reseller)
         price_text=f"₹{own_price:.2f}" if own_price is not None else "Not Set"
         status="✅ Online"
         lines.extend([f"\n┌ 🔹 {html.escape(pl['duration'])}",f"│ 📊 Status: {status}"])
-        lines.append(("└ 👑 Reseller: " if reseller else "└ 🏷️ Price: ")+price_text)
-    lines.extend(["━━━━━━━━━━━━━━━━━━","🎯 Select your plan below:"])
-    await call.message.edit_text("\n".join(lines),reply_markup=plan_keyboard(p,user));await callback_answer(call, )
+        lines.append(("  Partner rate  ·  " if reseller else "  Price  ·  ")+price_text)
+    lines.extend(["<code>────────────────────</code>","Choose an option to continue."])
+    await transition_screen(call, "\n".join(lines),reply_markup=plan_keyboard(p,user));await callback_answer(call, )
 
 @dp.callback_query(F.data.startswith("outstock:"))
 async def outstock(call:CallbackQuery):await callback_answer(call, "Please reopen the shop and select this plan again.",show_alert=True)
@@ -535,7 +566,7 @@ async def plan_view(call:CallbackQuery):
     plan_id=int(call.data.split(":",1)[1]);p=await get_plan(plan_id)
     if not p:await callback_answer(call, "This plan is unavailable.",show_alert=True);return
     if p.get("maintenance"):
-        await call.message.edit_text(f"🛠️ <b>{html.escape(p['product_name'])} is under maintenance.</b>\nPlease check back later.",reply_markup=home_keyboard()); return
+        await transition_screen(call, f"🛠️ <b>{html.escape(p['product_name'])} is under maintenance.</b>\nPlease check back later.",reply_markup=home_keyboard()); return
     u=await get_user(call.from_user.id);reseller=bool(u and u['is_reseller'])
     own_price=_role_price(p,reseller)
     if own_price is None:
@@ -544,7 +575,7 @@ async def plan_view(call:CallbackQuery):
     status="✅ Online"
     label="👑 Reseller" if reseller else "🏷️ Price"
     plan_card=(f"┌ 🔹 {html.escape(p['duration'])}\n│ 📊 Status: {status}\n└ {label}: ₹{own_price:.2f}")
-    await call.message.edit_text(f"🎮 <b>{html.escape(p['product_name'])}</b>\n━━━━━━━━━━━━━━━━━━\n{plan_card}\n\n📦 Quantity: <b>1 key</b>\n💰 Your total: <b>₹{amount:.2f}</b>\n👛 Wallet: ₹{(u['wallet_balance'] if u else 0):.2f}\n\nChoose a payment method:",reply_markup=quantity_payment_keyboard(plan_id,1,amount,u['wallet_balance'] if u else 0,p['product_id']));await callback_answer(call, )
+    await transition_screen(call, f"🎮 <b>{html.escape(p['product_name'])}</b>\n━━━━━━━━━━━━━━━━━━\n{plan_card}\n\n📦 Quantity: <b>1 key</b>\n💰 Your total: <b>₹{amount:.2f}</b>\n👛 Wallet: ₹{(u['wallet_balance'] if u else 0):.2f}\n\nChoose a payment method:",reply_markup=quantity_payment_keyboard(plan_id,1,amount,u['wallet_balance'] if u else 0,p['product_id']));await callback_answer(call, )
 
 @dp.callback_query(F.data.startswith("bulk:"))
 async def bulk_purchase_menu(call:CallbackQuery):
@@ -555,7 +586,7 @@ async def bulk_purchase_menu(call:CallbackQuery):
         await callback_answer(call, "This plan is unavailable.",show_alert=True);return
     if p.get("maintenance"):
         await callback_answer(call, f"{p['product_name']} is under maintenance.",show_alert=True); return
-    await call.message.edit_text(f"🎮 <b>{html.escape(p['product_name'])} — {html.escape(p['duration'])}</b>\n\n📦 Select bulk purchase quantity:",reply_markup=quantity_keyboard(plan_id,p['product_id']))
+    await transition_screen(call, f"🎮 <b>{html.escape(p['product_name'])} — {html.escape(p['duration'])}</b>\n\n📦 Select bulk purchase quantity:",reply_markup=quantity_keyboard(plan_id,p['product_id']))
     await callback_answer(call, )
 
 @dp.callback_query(F.data.startswith("qty:"))
@@ -566,11 +597,11 @@ async def quantity_pick(call:CallbackQuery):
     u=await get_user(call.from_user.id);reseller=bool(u and u['is_reseller']);unit=_role_price(p,reseller)
     if unit is None: await callback_answer(call, "Price is Not Set for your account type.", show_alert=True); return
     amount=round(unit*quantity,2)
-    await call.message.edit_text(f"🎮 <b>{html.escape(p['product_name'])} — {html.escape(p['duration'])}</b>\n━━━━━━━━━━━━━━━━━━\n📦 Quantity: <b>{quantity}</b>\n💰 Total: ₹{amount:.2f}\n👛 Wallet: ₹{(u['wallet_balance'] if u else 0):.2f}\n\nChoose payment method:",reply_markup=quantity_payment_keyboard(plan_id,quantity,amount,u['wallet_balance'] if u else 0,p['product_id']));await callback_answer(call, )
+    await transition_screen(call, f"🎮 <b>{html.escape(p['product_name'])} — {html.escape(p['duration'])}</b>\n━━━━━━━━━━━━━━━━━━\n📦 Quantity: <b>{quantity}</b>\n💰 Total: ₹{amount:.2f}\n👛 Wallet: ₹{(u['wallet_balance'] if u else 0):.2f}\n\nChoose payment method:",reply_markup=quantity_payment_keyboard(plan_id,quantity,amount,u['wallet_balance'] if u else 0,p['product_id']));await callback_answer(call, )
 
 @dp.callback_query(F.data.startswith("qtycustom:"))
 async def quantity_custom(call:CallbackQuery,state:FSMContext):
-    plan_id=int(call.data.split(":",1)[1]);await state.update_data(custom_plan_id=plan_id);await state.set_state(CheckoutState.custom_quantity);await call.message.answer("Send the quantity you want to buy (whole number).");await callback_answer(call, )
+    plan_id=int(call.data.split(":",1)[1]);await state.update_data(custom_plan_id=plan_id);await state.set_state(CheckoutState.custom_quantity);await transition_screen(call, "<b>QUANTITY</b>\n\nEnter the number of items you want. Send a whole number between 1 and 100.");await callback_answer(call, )
 
 @dp.message(CheckoutState.custom_quantity)
 async def quantity_custom_received(message:Message,state:FSMContext):
@@ -835,7 +866,7 @@ async def orders_cb(call:CallbackQuery):
             dt=o['paid_at'].strftime("%Y-%m-%d %H:%M:%S") if o.get('paid_at') else (o['created_at'].strftime("%Y-%m-%d %H:%M:%S") if o.get('created_at') else "—")
             chunks.append(f"🎮 <b>{html.escape(o['product_name'])}</b>\n   ⏳ {html.escape(o['duration'])}\n   🔑 <code>{key}</code>\n   💰 ₹{o['amount_inr']:.2f} │ 📅 {dt}\n   📌 Status: {html.escape(o['status'])}\n━━━━━━━━━━━━━━━━━━━━━━")
         msg="\n".join(chunks)
-    await call.message.edit_text(msg,reply_markup=home_keyboard());await callback_answer(call, )
+    await transition_screen(call, msg,reply_markup=home_keyboard());await callback_answer(call, )
 
 @dp.callback_query(F.data=="profile")
 async def profile(call:CallbackQuery):
@@ -843,18 +874,18 @@ async def profile(call:CallbackQuery):
     spent=stats['spent'];orders_count=stats['orders'];balance=u['wallet_balance'] if u else 0;joined=u['created_at'].strftime("%Y-%m-%d %H:%M:%S") if u and u.get('created_at') else "—"
     role="👑 Reseller" if u and u['is_reseller'] else "🧑‍💼 Customer"
     msg=("👤 ━━ YOUR PROFILE ━━ 👤\n\n" f"🆔 User ID: <code>{call.from_user.id}</code>\n📛 Name: {html.escape(call.from_user.full_name or 'Customer')}\n👑 Account: {role}\n\n💰 ━ Balance ━\n   💳 Current: ₹{balance:.2f}\n\n📊 ━ Statistics ━\n   📦 Orders: {orders_count}\n   💸 Spent: ₹{spent:.2f}\n\n📅 Joined: {joined}")
-    await call.message.edit_text(msg,reply_markup=home_keyboard());await callback_answer(call, )
+    await transition_screen(call, msg,reply_markup=home_keyboard());await callback_answer(call, )
 
 @dp.callback_query(F.data=="balance")
 async def balance_menu(call:CallbackQuery):
     u=await get_user(call.from_user.id);balance=u['wallet_balance'] if u else 0
     minimum=float(await setting_value("min_topup"))
     msg=("💰 ━━ ADD BALANCE ━━ 💰\n\n" f"💳 Current Balance: ₹{balance:.2f}\n\n━━━━━━━━━━━━━━━━━━━━━━\n💳 Available Payment Methods:\n  🇮🇳 Paytm/UPI (INR)\n\n✅ Use balance for purchases!\n━━━━━━━━━━━━━━━━━━━━━━\n\nSelect amount to deposit.\nYou'll choose your payment method next:\n\nMinimum deposit: ₹{minimum:g}")
-    await call.message.edit_text(msg,reply_markup=topup_amount_keyboard(minimum));await callback_answer(call, )
+    await transition_screen(call, msg,reply_markup=topup_amount_keyboard(minimum));await callback_answer(call, )
 
 @dp.callback_query(F.data=="topup:custom")
 async def topup_custom(call:CallbackQuery,state:FSMContext):
-    await state.set_state(CheckoutState.custom_topup);await call.message.answer(f"Enter the amount to add. Minimum ₹{float(await setting_value('min_topup')):g}.");await callback_answer(call, )
+    await state.set_state(CheckoutState.custom_topup);await transition_screen(call, f"<b>ADD FUNDS</b>\n\nEnter an amount in INR. Minimum: ₹{float(await setting_value('min_topup')):g}.");await callback_answer(call, )
 
 @dp.message(CheckoutState.custom_topup)
 async def topup_custom_received(message:Message,state:FSMContext):
@@ -866,7 +897,7 @@ async def topup_custom_received(message:Message,state:FSMContext):
     await show_topup_method(message,amount)
 
 async def show_topup_method(target,amount):
-    kb=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🇮🇳 Payment with UPI/Paytm (INR)",callback_data=f"topuppay:{amount:.2f}", style="success")],[InlineKeyboardButton(text="🔙 Back",callback_data="balance", style="primary")]])
+    kb=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🇮🇳 Payment with UPI/Paytm (INR)",callback_data=f"topuppay:{amount:.2f}", style="success")],[InlineKeyboardButton(text="← Back",callback_data="balance", style="primary")]])
     await target.answer(f"💰 Deposit amount: <b>₹{amount:.2f}</b>\n\nSelect your payment method:",reply_markup=kb)
 
 async def start_topup_payment(message:Message,amount:float,user_id=None,customer_name=None):
@@ -917,14 +948,14 @@ async def menu_stub(call:CallbackQuery):
     if call.data=="support":msg="🎫 ━━ SUPPORT CENTER ━━ 🎫\n━━━━━━━━━━━━━━━━━━━━━━\n\nNeed help? We're here for you! 💬\nContact with "+html.escape(await setting_value("support_username"))+"\n━━━━━━━━━━━━━━━━━━━━━"
     elif call.data=="downloads":
         msg="📥 <b>DOWNLOAD FILES</b>\n\nJoin our official channel to access available files and updates."
-        kb=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="📥 Open Download Channel",url="https://t.me/+pHRtVzRkKm8xMTdl",style="success")],[InlineKeyboardButton(text="🔙 Back",callback_data="home",style="primary")]])
-        await call.message.edit_text(msg,reply_markup=kb);await callback_answer(call);return
+        kb=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="📥 Open Download Channel",url="https://t.me/+pHRtVzRkKm8xMTdl",style="success")],[InlineKeyboardButton(text="← Back",callback_data="home",style="primary")]])
+        await transition_screen(call, msg,reply_markup=kb);await callback_answer(call);return
     else:msg={"reseller":"⚡ Reseller access is managed by the store administrator.","help":"Contact support at "+html.escape(await setting_value("support_username"))+" for order and delivery help."}.get(call.data, "Contact support for assistance.")
-    await call.message.edit_text(msg,reply_markup=home_keyboard());await callback_answer(call, )
+    await transition_screen(call, msg,reply_markup=home_keyboard());await callback_answer(call, )
 
 @dp.callback_query(F.data=="home")
 async def home(call:CallbackQuery):
-    u=await get_user(call.from_user.id);await call.message.edit_text(store_welcome(u.get('full_name') if u else call.from_user.first_name, await setting_value("welcome_message")),reply_markup=main_keyboard(bool(u and u.get("is_reseller"))));await callback_answer(call, )
+    u=await get_user(call.from_user.id);await transition_screen(call, store_welcome(u.get('full_name') if u else call.from_user.first_name, await setting_value("welcome_message")),reply_markup=main_keyboard(bool(u and u.get("is_reseller"))));await callback_answer(call, )
 
 @dp.message(Command("admin"))
 async def admin_help(message:Message):
@@ -943,7 +974,7 @@ async def admin_menu(call:CallbackQuery,state:FSMContext):
     elif section=="paymentcheck":
         await state.set_state(AdminState.admin_input)
         await state.update_data(admin_action="paymentcheck_order_id")
-        await call.message.answer("🧾 <b>Payment Check</b>\nSend the order ID to verify its FamGateway payment status.\n\nSend /cancel to stop.")
+        await transition_screen(call, "<b>PAYMENT LOOKUP</b>\n\nSend the order reference to review its payment status.\n\n/cancel to exit.")
         await callback_answer(call)
         return
     elif section=="pidproducts":
@@ -959,7 +990,7 @@ async def admin_menu(call:CallbackQuery,state:FSMContext):
             rows.append([InlineKeyboardButton(text=f"📦 {product['name']} · {len(pid_plans)} PID plan(s)",callback_data=f"adm:pidproduct:{product['id']}",style="primary")])
         rows.append([InlineKeyboardButton(text="🔙 Admin Menu",callback_data="stk:admin",style="primary")])
         msg="🆔 <b>PID PRODUCTS</b>\n\nSelect a product to view its PID-configured plans." if pid_products else "🆔 <b>PID PRODUCTS</b>\n\nNo product currently has an AdminShops PID configured."
-        await call.message.edit_text(msg,reply_markup=InlineKeyboardMarkup(inline_keyboard=rows));await callback_answer(call);return
+        await transition_screen(call, msg,reply_markup=InlineKeyboardMarkup(inline_keyboard=rows));await callback_answer(call);return
     elif section.startswith("pidproduct:"):
         try: product_id=int(section.split(":",1)[1])
         except ValueError: await callback_answer(call,"Invalid product",show_alert=True);return
@@ -969,7 +1000,7 @@ async def admin_menu(call:CallbackQuery,state:FSMContext):
         pid_plans=[pl for pl in plans if pl.get("adminshops_pid")]
         rows=[[InlineKeyboardButton(text=f"{pl['duration']} · PID {pl['adminshops_pid']}",callback_data=f"ac:plan:{pl['id']}",style="primary")] for pl in pid_plans]
         rows += [[InlineKeyboardButton(text="🔙 PID Products",callback_data="adm:pidproducts",style="primary")]]
-        await call.message.edit_text(f"🆔 <b>{html.escape(product['name'])}</b>\n\nPID-configured plans: <b>{len(pid_plans)}</b>\nSelect a plan to view/edit its prices and PID.",reply_markup=InlineKeyboardMarkup(inline_keyboard=rows));await callback_answer(call);return
+        await transition_screen(call, f"🆔 <b>{html.escape(product['name'])}</b>\n\nPID-configured plans: <b>{len(pid_plans)}</b>\nSelect a plan to view/edit its prices and PID.",reply_markup=InlineKeyboardMarkup(inline_keyboard=rows));await callback_answer(call);return
     elif section=="dashboard":
         d=await dashboard_stats()
         msg=("📊 <b>Dashboard</b>\n\n" f"👥 Customers & users: {d['users']}\n👑 Resellers: {d['resellers']}\n📦 Orders: {d['orders']}\n✅ Paid orders: {d['paid']}\n⏳ Pending / review: {d['pending']}\n💰 Lifetime revenue: ₹{d['revenue']:.2f}\n📅 Today: ₹{d['today_revenue']:.2f} ({d['today_orders']} sales)\n🔑 Available keys: {d['stock']}\n📤 Sold keys: {d['sold_stock']}")
@@ -979,7 +1010,7 @@ async def admin_menu(call:CallbackQuery,state:FSMContext):
             [InlineKeyboardButton(text="👥 Show All Users",callback_data="admusers:all:0",style="success")],
             [InlineKeyboardButton(text="🏠 Admin Menu",callback_data="stk:admin",style="primary")]
         ] + admin_nav_rows())
-        await call.message.edit_text("👥 <b>USER MANAGEMENT</b>\n\nSearch a user by Telegram ID, username or name, or browse all registered users with spending statistics.",reply_markup=kb)
+        await transition_screen(call, "👥 <b>USER MANAGEMENT</b>\n\nSearch a user by Telegram ID, username or name, or browse all registered users with spending statistics.",reply_markup=kb)
         await callback_answer(call);return
     elif section=="wallet":
         await state.set_state(AdminState.admin_input);await state.update_data(admin_action="wallet")
@@ -987,7 +1018,7 @@ async def admin_menu(call:CallbackQuery,state:FSMContext):
     elif section=="products":
         rows=[[InlineKeyboardButton(text=f"🎮 {g}",callback_data=f"ac:game:{game_hash(g)}",style="primary")] for g in await list_games()]
         rows += [[InlineKeyboardButton(text="➕ Add game",callback_data="ac:gameadd",style="success")],[InlineKeyboardButton(text="⚙️ Manage games",callback_data="ac:gamemanage",style="primary")],[InlineKeyboardButton(text="🔎 Search categories / products",callback_data="ac:search",style="success")],[InlineKeyboardButton(text="🔙 Admin Menu",callback_data="stk:admin",style="primary")]] + admin_nav_rows()
-        await call.message.edit_text("📦 <b>PRODUCT MANAGEMENT</b>\n\n1. Choose a game\n2. Choose a category\n3. Manage existing products and plans.",reply_markup=InlineKeyboardMarkup(inline_keyboard=rows));await callback_answer(call);return
+        await transition_screen(call, "📦 <b>PRODUCT MANAGEMENT</b>\n\n1. Choose a game\n2. Choose a category\n3. Manage existing products and plans.",reply_markup=InlineKeyboardMarkup(inline_keyboard=rows));await callback_answer(call);return
     elif section=="stock":
         rows=await admin_stock_summary()
         msg="🔑 <b>Key stock & inventory</b>\n\nChoose an existing category, product and plan. Create or edit catalogue items separately in Products & Plans.\n\n"+("\n".join(f"Plan {r['plan_id']}: {r['status']} — {r['count']}" for r in rows) if rows else "No stock records yet.")+"\n\n<b>Status guide</b>\n🟢 AVAILABLE — ready to sell\n🔴 SOLD — already delivered; never sell again\n♻️ DUPLICATE — quarantined duplicate/invalid key; excluded from stock\n⌛ EXPIRED — no longer available for sale."
@@ -996,7 +1027,7 @@ async def admin_menu(call:CallbackQuery,state:FSMContext):
             [InlineKeyboardButton(text="📋 View Products & Plans",callback_data="stk:catalog", style="primary")],
             [InlineKeyboardButton(text="🔙 Admin Menu",callback_data="stk:admin", style="primary")],
         ] + admin_nav_rows())
-        await call.message.edit_text(msg,reply_markup=kb);await callback_answer(call, );return
+        await transition_screen(call, msg,reply_markup=kb);await callback_answer(call, );return
     elif section=="payments":
         # A database/provider error must never leave the admin with a blank screen.
         try:
@@ -1004,33 +1035,33 @@ async def admin_menu(call:CallbackQuery,state:FSMContext):
             msg="💳 <b>SUCCESSFUL PAYMENTS</b>\n━━━━━━━━━━━━━━━━━━━━━━\nShowing the 20 most recent successful payments.\nSelect a payment to inspect its details.\n\n"+("\n".join(f"• <b>{html.escape(str(o['order_id']))}</b> · ₹{o['amount_inr']:.2f} · {o['paid_at'].strftime('%d %b %Y, %H:%M') if o.get('paid_at') else 'Paid date unavailable'}" for o in rows) if rows else "No successful payments found yet.")
             pay_rows=[[InlineKeyboardButton(text=f"✅ {str(o['order_id'])[:30]} · ₹{o['amount_inr']:.2f}",callback_data=f"admpay:view:{o['order_id']}", style="success")] for o in rows]
             pay_rows += [[InlineKeyboardButton(text="🧭 Payment Reconciliation",callback_data="admpay:reconcile",style="primary")],[InlineKeyboardButton(text="🔄 Refresh Payments",callback_data="admpay:list", style="success")],[InlineKeyboardButton(text="🏠 Admin Menu",callback_data="stk:admin", style="primary")]] + admin_nav_rows()
-            await call.message.edit_text(msg,reply_markup=InlineKeyboardMarkup(inline_keyboard=pay_rows))
+            await transition_screen(call, msg,reply_markup=InlineKeyboardMarkup(inline_keyboard=pay_rows))
         except Exception:
             log.exception("Admin Payments screen failed to load")
             kb=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔄 Try Again",callback_data="adm:payments",style="success")],[InlineKeyboardButton(text="🏠 Admin Menu",callback_data="stk:admin",style="primary")]])
-            try: await call.message.edit_text("⚠️ <b>Payments could not be loaded.</b>\n\nThe database query failed. Please tap Try Again; if it continues, check the bot logs.",reply_markup=kb)
+            try: await transition_screen(call, "⚠️ <b>Payments could not be loaded.</b>\n\nThe database query failed. Please tap Try Again; if it continues, check the bot logs.",reply_markup=kb)
             except Exception: await call.message.answer("⚠️ Payments could not be loaded. Please tap Payments again or check the bot logs.",reply_markup=kb)
         await callback_answer(call);return
     elif section=="resellers":
         rows=await list_resellers(50)
         kb=[[InlineKeyboardButton(text=f"👑 {r['full_name'] or r['user_id']} · {r['user_id']}",callback_data=f"admres:{r['user_id']}:0", style="primary")] for r in rows]
         kb += [[InlineKeyboardButton(text="➕ Add reseller",callback_data="admres:add", style="primary")],[InlineKeyboardButton(text="🔄 Refresh",callback_data="adm:resellers", style="primary")],[InlineKeyboardButton(text="🏠 Admin Menu",callback_data="stk:admin", style="primary")]] + admin_nav_rows()
-        await call.message.edit_text("👑 <b>RESELLER MANAGEMENT</b>\nTap a reseller to remove access, or add a user by Telegram ID.",reply_markup=InlineKeyboardMarkup(inline_keyboard=kb)); await callback_answer(call); return
+        await transition_screen(call, "👑 <b>RESELLER MANAGEMENT</b>\nTap a reseller to remove access, or add a user by Telegram ID.",reply_markup=InlineKeyboardMarkup(inline_keyboard=kb)); await callback_answer(call); return
     elif section=="broadcast":
         kb=[[InlineKeyboardButton(text="👥 All users",callback_data="bc:all", style="primary")],[InlineKeyboardButton(text="🛍️ Customers",callback_data="bc:customers", style="primary")],[InlineKeyboardButton(text="👑 Resellers",callback_data="bc:resellers", style="primary")],[InlineKeyboardButton(text="🏠 Admin Menu",callback_data="stk:admin", style="primary")]] + admin_nav_rows()
-        await call.message.edit_text("📢 <b>BROADCAST</b>\nChoose who should receive your messages.",reply_markup=InlineKeyboardMarkup(inline_keyboard=kb)); await callback_answer(call); return
+        await transition_screen(call, "📢 <b>BROADCAST</b>\nChoose who should receive your messages.",reply_markup=InlineKeyboardMarkup(inline_keyboard=kb)); await callback_answer(call); return
     elif section=="coupons":
         coupons=await list_coupons()
         rows=[[InlineKeyboardButton(text=f"{'🟢' if c['active'] else '⏸️'} {c['code']} · {c['discount_percent']}% · {c['used_count']}/{c['usage_limit'] or '∞'}",callback_data=f"cp:view:{c['code']}", style="primary")] for c in coupons]
         rows += [[InlineKeyboardButton(text="➕ Create coupon",callback_data="cp:create", style="primary")],[InlineKeyboardButton(text="🔄 Refresh",callback_data="adm:coupons", style="primary")],[InlineKeyboardButton(text="🏠 Admin Menu",callback_data="stk:admin", style="primary")]] + admin_nav_rows()
-        await call.message.edit_text("🎟️ <b>COUPON MANAGEMENT</b>\nSelect a coupon to edit, pause or delete.",reply_markup=InlineKeyboardMarkup(inline_keyboard=rows)); await callback_answer(call); return
+        await transition_screen(call, "🎟️ <b>COUPON MANAGEMENT</b>\nSelect a coupon to edit, pause or delete.",reply_markup=InlineKeyboardMarkup(inline_keyboard=rows)); await callback_answer(call); return
     elif section=="settings":
         await render_settings(call.message)
         await callback_answer(call); return
     elif section=="logs":
         rows=await recent_admin_logs(20);msg="📜 <b>Recent admin actions</b>\n"+("\n".join(f"{r['created_at']:%Y-%m-%d %H:%M} · {r['admin_id']} · {r['action']} · {html.escape(r['details'][:120])}" for r in rows) if rows else "No admin actions logged yet.")
     else:msg="Unknown section."
-    await call.message.edit_text(msg,reply_markup=admin_keyboard());await callback_answer(call, )
+    await transition_screen(call, msg,reply_markup=admin_keyboard());await callback_answer(call, )
 
 
 @dp.callback_query(F.data=="admpay:reconcile")
@@ -1039,7 +1070,7 @@ async def admin_payment_reconcile(call:CallbackQuery):
     try:
         rows=await payment_reconciliation(100)
         body="\n".join(f"• {html.escape(str(r['order_id']))} · {html.escape(str(r['status']))} · ₹{r['amount_inr']:.2f} · {r['created_at'].strftime('%d %b %H:%M')}" for r in rows)
-        await call.message.edit_text("🧭 <b>PAYMENT RECONCILIATION</b>\n\nThese orders require provider-status review; this screen does not mark payments as successful.\n\n"+(body or "No pending/review orders."),reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔄 Refresh",callback_data="admpay:reconcile",style="success")],[InlineKeyboardButton(text="🔙 Payments",callback_data="adm:payments",style="primary")]]))
+        await transition_screen(call, "🧭 <b>PAYMENT RECONCILIATION</b>\n\nThese orders require provider-status review; this screen does not mark payments as successful.\n\n"+(body or "No pending/review orders."),reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔄 Refresh",callback_data="admpay:reconcile",style="success")],[InlineKeyboardButton(text="🔙 Payments",callback_data="adm:payments",style="primary")]]))
     except Exception:
         log.exception("Admin payment reconciliation screen failed")
         await call.message.answer("⚠️ Could not load payment reconciliation. Please try again or check the bot logs.")
@@ -1054,7 +1085,7 @@ async def admin_payments_list(call:CallbackQuery):
         msg="💳 <b>SUCCESSFUL PAYMENTS</b>\n━━━━━━━━━━━━━━━━━━━━━━\nShowing the 20 most recent successful payments.\nSelect a payment to inspect its details.\n\n"+("\n".join(f"• <b>{html.escape(str(o['order_id']))}</b> · ₹{o['amount_inr']:.2f} · {o['paid_at'].strftime('%d %b %Y, %H:%M') if o.get('paid_at') else 'Paid date unavailable'}" for o in rows) if rows else "No successful payments found yet.")
         pay_rows=[[InlineKeyboardButton(text=f"✅ {str(o['order_id'])[:30]} · ₹{o['amount_inr']:.2f}",callback_data=f"admpay:view:{o['order_id']}", style="success")] for o in rows]
         pay_rows += [[InlineKeyboardButton(text="🔄 Refresh Payments",callback_data="admpay:list", style="success")],[InlineKeyboardButton(text="🏠 Admin Menu",callback_data="stk:admin", style="primary")]] + admin_nav_rows()
-        await call.message.edit_text(msg,reply_markup=InlineKeyboardMarkup(inline_keyboard=pay_rows))
+        await transition_screen(call, msg,reply_markup=InlineKeyboardMarkup(inline_keyboard=pay_rows))
     except Exception:
         log.exception("Admin payments refresh failed")
         await call.message.answer("⚠️ Could not refresh payments. Please try again or check the bot logs.")
@@ -1075,7 +1106,7 @@ async def admin_payment_detail(call:CallbackQuery):
          f"🏦 Method: {html.escape(o['payment_method'])}\n📅 Successful payment: {dt}\n"
          f"🔑 Key: <code>{html.escape(o.get('key_text') or 'Not delivered / wallet top-up')}</code>")
     kb=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔄 Refresh status list",callback_data="admpay:list", style="primary")],[InlineKeyboardButton(text="🔙 Payments",callback_data="adm:payments", style="success")]])
-    await call.message.edit_text(msg,reply_markup=kb);await callback_answer(call, )
+    await transition_screen(call, msg,reply_markup=kb);await callback_answer(call, )
 
 @dp.callback_query(F.data=="admusers:search")
 async def admin_users_search_start(call:CallbackQuery,state:FSMContext):
@@ -1205,7 +1236,7 @@ async def admin_res_toggle(call:CallbackQuery):
     rows=await list_resellers(50)
     kb=[[InlineKeyboardButton(text=f"👑 {r['full_name'] or r['user_id']} · {r['user_id']}",callback_data=f"admres:{r['user_id']}:0", style="primary")] for r in rows]
     kb += [[InlineKeyboardButton(text="➕ Add reseller",callback_data="admres:add", style="primary")],[InlineKeyboardButton(text="🔄 Refresh",callback_data="adm:resellers", style="primary")],[InlineKeyboardButton(text="🏠 Admin Menu",callback_data="stk:admin", style="primary")]] + admin_nav_rows()
-    await call.message.edit_text("👑 <b>RESELLER MANAGEMENT</b>\nTap a reseller to remove access, or add a user by Telegram ID.",reply_markup=InlineKeyboardMarkup(inline_keyboard=kb))
+    await transition_screen(call, "👑 <b>RESELLER MANAGEMENT</b>\nTap a reseller to remove access, or add a user by Telegram ID.",reply_markup=InlineKeyboardMarkup(inline_keyboard=kb))
     await callback_answer(call, "Reseller status updated" if ok else "User not found",show_alert=True)
 
 @dp.callback_query(F.data=="ac:gameadd")
@@ -1220,7 +1251,7 @@ async def ac_game_manage(call:CallbackQuery):
     games=await list_games()
     rows=[[InlineKeyboardButton(text=f"✏️ {g}",callback_data=f"ac:gameedit:{game_hash(g)}"),InlineKeyboardButton(text="🗑️",callback_data=f"ac:gameremove:{game_hash(g)}",style="danger")] for g in games]
     rows += [[InlineKeyboardButton(text="🔙 Products",callback_data="adm:products")]]
-    await call.message.edit_text("⚙️ <b>MANAGE GAMES</b>\nEdit a game name or remove it from the customer list. Removing archives it; its products, plans, stock and order history are retained.",reply_markup=InlineKeyboardMarkup(inline_keyboard=rows)); await callback_answer(call)
+    await transition_screen(call, "⚙️ <b>MANAGE GAMES</b>\nEdit a game name or remove it from the customer list. Removing archives it; its products, plans, stock and order history are retained.",reply_markup=InlineKeyboardMarkup(inline_keyboard=rows)); await callback_answer(call)
 
 @dp.callback_query(F.data.startswith("ac:gameedit:"))
 async def ac_game_edit(call:CallbackQuery,state:FSMContext):
@@ -1236,7 +1267,7 @@ async def ac_game_remove(call:CallbackQuery):
     token=call.data.rsplit(":",1)[1]; game=next((g for g in await list_games() if game_hash(g)==token),None)
     if not game: await callback_answer(call,"Game not found",show_alert=True); return
     ok=await archive_game(game); await admin_log(call.from_user.id,"GAME_ARCHIVE",game) if ok else None
-    await call.message.edit_text("✅ Game removed from the customer list. Existing catalogue and history were preserved." if ok else "❌ Game could not be removed.",reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="⚙️ Manage games",callback_data="ac:gamemanage")],[InlineKeyboardButton(text="📦 Products",callback_data="adm:products")]])); await callback_answer(call)
+    await transition_screen(call, "✅ Game removed from the customer list. Existing catalogue and history were preserved." if ok else "❌ Game could not be removed.",reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="⚙️ Manage games",callback_data="ac:gamemanage")],[InlineKeyboardButton(text="📦 Products",callback_data="adm:products")]])); await callback_answer(call)
 
 @dp.callback_query(F.data.startswith("ac:game:"))
 async def ac_admin_choose_game(call:CallbackQuery,state:FSMContext):
@@ -1254,14 +1285,14 @@ async def ac_admin_choose_game(call:CallbackQuery,state:FSMContext):
         rows += [[InlineKeyboardButton(text="➕ Add game",callback_data="ac:gameadd",style="success")],
                  [InlineKeyboardButton(text="⚙️ Manage games",callback_data="ac:gamemanage",style="primary")],
                  [InlineKeyboardButton(text="🔄 Refresh",callback_data="adm:products",style="success")]]
-        await call.message.edit_text("📦 <b>PRODUCT MANAGEMENT</b>\n\nThe selected game is no longer in the current catalogue. The game list has been refreshed; choose a game again.",reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
+        await transition_screen(call, "📦 <b>PRODUCT MANAGEMENT</b>\n\nThe selected game is no longer in the current catalogue. The game list has been refreshed; choose a game again.",reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
         await callback_answer(call,"Game list refreshed. Please choose again.",show_alert=True);return
     await state.update_data(admin_game=game)
     cats=await list_categories(game=game)
     rows=[[InlineKeyboardButton(text=f"📁 {c['name']} · {c['count']} products",callback_data=f"ac:category:{i}",style="primary")] for i,c in enumerate(cats)]
     rows += [[InlineKeyboardButton(text="➕ Add category",callback_data="ac:addcategory",style="primary")],
              [InlineKeyboardButton(text="🔙 Choose Game",callback_data="adm:products",style="primary")]]
-    await call.message.edit_text(f"🎮 <b>{html.escape(game)}</b>\n\nChoose a category to manage its products.",reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
+    await transition_screen(call, f"🎮 <b>{html.escape(game)}</b>\n\nChoose a category to manage its products.",reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
     await callback_answer(call)
 
 @dp.callback_query(F.data=="ac:categories")
@@ -1271,7 +1302,7 @@ async def ac_categories(call:CallbackQuery,state:FSMContext):
     await state.update_data(all_category_refs=[{"game":c["game"],"name":c["name"]} for c in cats])
     rows=[[InlineKeyboardButton(text=f"🎮 {c['game']} · 📁 {c['name']} · {c['count']}",callback_data=f"ac:categorymanage:{i}", style="primary")] for i,c in enumerate(cats)]
     rows += [[InlineKeyboardButton(text="➕ Add category",callback_data="ac:addcategory", style="primary")],[InlineKeyboardButton(text="🔙 Products",callback_data="adm:products", style="primary")]]
-    await call.message.edit_text("📁 <b>CATEGORIES</b>\nCategories are folders. Choose one to view its product count, rename it or delete it.",reply_markup=InlineKeyboardMarkup(inline_keyboard=rows));await callback_answer(call)
+    await transition_screen(call, "📁 <b>CATEGORIES</b>\nCategories are folders. Choose one to view its product count, rename it or delete it.",reply_markup=InlineKeyboardMarkup(inline_keyboard=rows));await callback_answer(call)
 
 async def show_admin_category_products(target, category, game=None):
     products=await list_products(category=category,include_empty=True,game=game)
@@ -1301,7 +1332,7 @@ async def ac_add_product_to_category(call:CallbackQuery,state:FSMContext):
         await callback_answer(call,"Please open Products and select a category first.",show_alert=True);return
     await state.update_data(stock_category=category,admin_category=category,stock_game=data.get("admin_game","Free Fire"))
     await state.set_state(AdminState.stock_product_name)
-    await call.message.edit_text(f"➕ <b>ADD PRODUCT</b>\nCategory: <b>{html.escape(category)}</b>\n\nSend the new product name here. The product will be created inside this category.",reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 Back to category",callback_data="ac:categoryback", style="primary")]]))
+    await transition_screen(call, f"➕ <b>ADD PRODUCT</b>\nCategory: <b>{html.escape(category)}</b>\n\nSend the new product name here. The product will be created inside this category.",reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 Back to category",callback_data="ac:categoryback", style="primary")]]))
     await callback_answer(call,"Send product name")
 
 @dp.callback_query(F.data=="ac:categorymanage_name")
@@ -1312,7 +1343,7 @@ async def ac_category_manage_selected(call:CallbackQuery,state:FSMContext):
     data=await state.get_data();game=data.get("admin_game","Free Fire")
     count=await category_products_admin(name,game);await state.update_data(category_name=name)
     kb=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="✏️ Rename category",callback_data="ac:categoryrename", style="primary")],[InlineKeyboardButton(text="🗑️ Delete category",callback_data="ac:categorydelete", style="danger")],[InlineKeyboardButton(text="🔙 Products in category",callback_data="ac:categoryback", style="primary")]])
-    await call.message.edit_text(f"📁 <b>{html.escape(name)}</b>\n📦 Product count: <b>{count}</b>\n\nA category is only a folder; it has no active/inactive status.",reply_markup=kb);await callback_answer(call)
+    await transition_screen(call, f"📁 <b>{html.escape(name)}</b>\n📦 Product count: <b>{count}</b>\n\nA category is only a folder; it has no active/inactive status.",reply_markup=kb);await callback_answer(call)
 
 @dp.callback_query(F.data=="ac:categoryback")
 async def ac_category_back(call:CallbackQuery,state:FSMContext):
@@ -1329,7 +1360,7 @@ async def ac_category_manage(call:CallbackQuery,state:FSMContext):
     await state.update_data(category_name=name,admin_category=name,admin_game=game)
     count=await category_products_admin(name,game)
     kb=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="✏️ Rename category",callback_data="ac:categoryrename", style="primary")],[InlineKeyboardButton(text="🗑️ Delete category",callback_data="ac:categorydelete", style="danger")],[InlineKeyboardButton(text="🔙 Manage categories",callback_data="ac:categories", style="primary")]])
-    await call.message.edit_text(f"🎮 <b>{html.escape(game)}</b>\n📁 <b>{html.escape(name)}</b>\nProducts: {count}",reply_markup=kb);await callback_answer(call)
+    await transition_screen(call, f"🎮 <b>{html.escape(game)}</b>\n📁 <b>{html.escape(name)}</b>\nProducts: {count}",reply_markup=kb);await callback_answer(call)
 
 @dp.callback_query(F.data=="ac:addcategory")
 async def ac_add_category(call:CallbackQuery,state:FSMContext):
@@ -1337,8 +1368,8 @@ async def ac_add_category(call:CallbackQuery,state:FSMContext):
     games=await list_games()
     await state.update_data(category_create_games=games)
     rows=[[InlineKeyboardButton(text=f"🎮 {game}",callback_data=f"ac:addcategorygame:{i}",style="primary")] for i,game in enumerate(games)]
-    rows.append([InlineKeyboardButton(text="🔙 Back",callback_data="ac:categories",style="primary")])
-    await call.message.edit_text("Choose which game this category belongs to:",reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
+    rows.append([InlineKeyboardButton(text="← Back",callback_data="ac:categories",style="primary")])
+    await transition_screen(call, "Choose which game this category belongs to:",reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
     await callback_answer(call)
 
 
@@ -1368,7 +1399,7 @@ async def ac_category_delete(call:CallbackQuery,state:FSMContext):
     count=await category_products_admin(old,game)
     if old.casefold()=="other products":
         await callback_answer(call,"The default Other Products folder cannot be deleted.",show_alert=True);return
-    await call.message.edit_text(f"⚠️ <b>Delete category {html.escape(old)}?</b>\n\nThis folder contains {count} product(s). All products, plans and stock records in this category will be deleted. Financial/order history will be retained with catalogue links detached.",reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🗑️ Confirm delete",callback_data="ac:categorydelete:confirm",style="danger")],[InlineKeyboardButton(text="↩ Cancel",callback_data="ac:categorymanageback",style="primary")]]))
+    await transition_screen(call, f"⚠️ <b>Delete category {html.escape(old)}?</b>\n\nThis folder contains {count} product(s). All products, plans and stock records in this category will be deleted. Financial/order history will be retained with catalogue links detached.",reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🗑️ Confirm delete",callback_data="ac:categorydelete:confirm",style="danger")],[InlineKeyboardButton(text="↩ Cancel",callback_data="ac:categorymanageback",style="primary")]]))
     await callback_answer(call)
 
 @dp.callback_query(F.data=="ac:categorydelete:confirm")
@@ -1379,7 +1410,7 @@ async def ac_category_delete_confirm(call:CallbackQuery,state:FSMContext):
     game=d.get("admin_game","Free Fire")
     ok=bool(await delete_category_admin(old,game))
     if ok:await admin_log(call.from_user.id,"CATEGORY_DELETE_CASCADE",old)
-    await call.message.edit_text("✅ Category, its products, plans and stock records were deleted. Historical orders were preserved." if ok else "Category not found.",reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 Categories",callback_data="ac:categories",style="primary")]]))
+    await transition_screen(call, "✅ Category, its products, plans and stock records were deleted. Historical orders were preserved." if ok else "Category not found.",reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 Categories",callback_data="ac:categories",style="primary")]]))
     await callback_answer(call)
 
 @dp.callback_query(F.data=="ac:categorymanageback")
@@ -1389,7 +1420,7 @@ async def ac_category_delete_cancel(call:CallbackQuery,state:FSMContext):
     game=d.get("admin_game","Free Fire")
     count=await category_products_admin(name,game)
     kb=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="✏️ Rename category",callback_data="ac:categoryrename",style="primary")],[InlineKeyboardButton(text="🗑️ Delete category",callback_data="ac:categorydelete",style="danger")],[InlineKeyboardButton(text="🔙 Categories",callback_data="ac:categories",style="primary")]])
-    await call.message.edit_text(f"📁 <b>{html.escape(name)}</b>\n📦 Product count: <b>{count}</b>",reply_markup=kb);await callback_answer(call)
+    await transition_screen(call, f"📁 <b>{html.escape(name)}</b>\n📦 Product count: <b>{count}</b>",reply_markup=kb);await callback_answer(call)
 
 @dp.callback_query(F.data.startswith("ac:product:"))
 async def ac_product_detail(call:CallbackQuery):
@@ -1399,7 +1430,7 @@ async def ac_product_detail(call:CallbackQuery):
     plans=await admin_all_plans(pid)
     rows=[[InlineKeyboardButton(text=f"🗓️ {pl['duration']} · {_format_price(pl['price_inr'])}",callback_data=f"ac:plan:{pl['id']}", style="primary")] for pl in plans]
     rows += [[InlineKeyboardButton(text=("🟢 Disable maintenance" if p.get("maintenance") else "🛠️ Put under maintenance"),callback_data=f"ac:maintenance:{pid}:{0 if p.get('maintenance') else 1}", style="primary")],[InlineKeyboardButton(text="✏️ Edit name",callback_data=f"ac:editname:{pid}", style="primary"),InlineKeyboardButton(text="📁 Change category",callback_data=f"ac:editcat:{pid}", style="primary")],[InlineKeyboardButton(text="➕ Add plan",callback_data=f"ac:addplan:{pid}", style="primary")],[InlineKeyboardButton(text="🆔 Add PID",callback_data=f"ac:bulkpid:{pid}", style="success")],[InlineKeyboardButton(text="🗑️ Delete product",callback_data=f"ac:deleteproduct:{pid}", style="danger")],[InlineKeyboardButton(text="🔙 Category products",callback_data=f"ac:categorybackpid:{pid}", style="primary")]] + admin_nav_rows()
-    await call.message.edit_text(f"📦 <b>{html.escape(p['name'])}</b>\nCategory: {html.escape(p['category'])}\nStatus: {'🛠️ UNDER MAINTENANCE' if p.get('maintenance') else '🟢 Active'}\nChoose a plan or action:",reply_markup=InlineKeyboardMarkup(inline_keyboard=rows));await callback_answer(call, )
+    await transition_screen(call, f"📦 <b>{html.escape(p['name'])}</b>\nCategory: {html.escape(p['category'])}\nStatus: {'🛠️ UNDER MAINTENANCE' if p.get('maintenance') else '🟢 Active'}\nChoose a plan or action:",reply_markup=InlineKeyboardMarkup(inline_keyboard=rows));await callback_answer(call, )
 
 @dp.callback_query(F.data.startswith("ac:bulkpid:"))
 async def ac_bulk_pid_start(call:CallbackQuery,state:FSMContext):
@@ -1453,19 +1484,19 @@ async def ac_bulk_pid_confirm(call:CallbackQuery,state:FSMContext):
     action=call.data.rsplit(":",1)[1];data=await state.get_data()
     product_id=data.get("bulk_pid_product_id");entries=data.get("bulk_pid_entries") or []
     if action!="yes":
-        await state.clear();await call.message.edit_text("Bulk PID update cancelled. No changes were saved.");await callback_answer(call);return
+        await state.clear();await transition_screen(call, "Bulk PID update cancelled. No changes were saved.");await callback_answer(call);return
     if not product_id or not entries:
-        await state.clear();await call.message.edit_text("Bulk PID preview expired. Please open Add PID again.");await callback_answer(call);return
+        await state.clear();await transition_screen(call, "Bulk PID preview expired. Please open Add PID again.");await callback_answer(call);return
     try:
         results=await bulk_set_adminshops_pids(product_id,entries)
         for item in results: await admin_log(call.from_user.id,"BULK_ADMINSHOPS_PID",f"product={product_id} plan={item['id']} duration={item['duration']} pid={item['adminshops_pid'] or 'CLEARED'}")
         await state.clear()
         summary="\n".join(f"• {html.escape(item['duration'])}: PID {html.escape(str(item['adminshops_pid'] or 'Cleared'))}" for item in results)
-        await call.message.edit_text(f"✅ <b>Bulk PID update successful!</b>\n\n{summary}\n\nOnly AdminShops PIDs were changed.",reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 Back to Product",callback_data=f"ac:product:{product_id}",style="primary")]]))
+        await transition_screen(call, f"✅ <b>Bulk PID update successful!</b>\n\n{summary}\n\nOnly AdminShops PIDs were changed.",reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 Back to Product",callback_data=f"ac:product:{product_id}",style="primary")]]))
     except Exception as exc:
         log.exception("Bulk AdminShops PID update failed")
         await state.clear()
-        await call.message.edit_text(f"❌ No PID changes were saved. {html.escape(str(exc)[:300])}",reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 Back to Product",callback_data=f"ac:product:{product_id}",style="primary")]]))
+        await transition_screen(call, f"❌ No PID changes were saved. {html.escape(str(exc)[:300])}",reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 Back to Product",callback_data=f"ac:product:{product_id}",style="primary")]]))
     await callback_answer(call)
 
 
@@ -1487,7 +1518,7 @@ async def ac_product_maintenance(call:CallbackQuery):
         plans=await admin_all_plans(pid)
         rows=[[InlineKeyboardButton(text=f"🗓️ {pl['duration']} · {_format_price(pl['price_inr'])}",callback_data=f"ac:plan:{pl['id']}", style="primary")] for pl in plans]
         rows += [[InlineKeyboardButton(text=("🟢 Disable maintenance" if p.get("maintenance") else "🛠️ Put under maintenance"),callback_data=f"ac:maintenance:{pid}:{0 if p.get('maintenance') else 1}", style="primary")],[InlineKeyboardButton(text="✏️ Edit name",callback_data=f"ac:editname:{pid}", style="primary"),InlineKeyboardButton(text="📁 Change category",callback_data=f"ac:editcat:{pid}", style="primary")],[InlineKeyboardButton(text="➕ Add plan",callback_data=f"ac:addplan:{pid}", style="primary")],[InlineKeyboardButton(text="🆔 Add PID",callback_data=f"ac:bulkpid:{pid}", style="success")],[InlineKeyboardButton(text="🗑️ Delete product",callback_data=f"ac:deleteproduct:{pid}", style="danger")],[InlineKeyboardButton(text="🔙 Category products",callback_data=f"ac:categorybackpid:{pid}", style="primary")]] + admin_nav_rows()
-        await call.message.edit_text(f"📦 <b>{html.escape(p['name'])}</b>\nStatus: {'🛠️ UNDER MAINTENANCE' if p.get('maintenance') else '🟢 Active'}\nCategory: {html.escape(p['category'])}",reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
+        await transition_screen(call, f"📦 <b>{html.escape(p['name'])}</b>\nStatus: {'🛠️ UNDER MAINTENANCE' if p.get('maintenance') else '🟢 Active'}\nCategory: {html.escape(p['category'])}",reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
     await callback_answer(call,"Updated")
 
 @dp.callback_query(F.data.startswith("ac:editname:"))
@@ -1506,7 +1537,7 @@ async def ac_editcat(call:CallbackQuery,state:FSMContext):
 async def ac_deleteproduct(call:CallbackQuery):
     if not is_admin(call.from_user.id):await callback_answer(call, "Admin only",show_alert=True);return
     pid=int(call.data.rsplit(":",1)[1])
-    await call.message.edit_text("⚠️ <b>Confirm product deletion</b>\nThe product, all its plans and stock records will be permanently deleted. Financial/order history will be retained with product/plan links detached.",reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🗑️ Confirm delete",callback_data=f"ac:deleteconfirm:{pid}", style="danger")],[InlineKeyboardButton(text="↩ Cancel",callback_data=f"ac:product:{pid}", style="danger")]])); await callback_answer(call)
+    await transition_screen(call, "⚠️ <b>Confirm product deletion</b>\nThe product, all its plans and stock records will be permanently deleted. Financial/order history will be retained with product/plan links detached.",reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🗑️ Confirm delete",callback_data=f"ac:deleteconfirm:{pid}", style="danger")],[InlineKeyboardButton(text="↩ Cancel",callback_data=f"ac:product:{pid}", style="danger")]])); await callback_answer(call)
 
 @dp.callback_query(F.data.startswith("ac:deleteconfirm:"))
 async def ac_deleteproduct_confirm(call:CallbackQuery):
@@ -1514,14 +1545,14 @@ async def ac_deleteproduct_confirm(call:CallbackQuery):
     pid=int(call.data.rsplit(":",1)[1]); result=await delete_product_admin(pid)
     if result!="NOT_FOUND": await admin_log(call.from_user.id,"PRODUCT_"+result,str(pid))
     msg={"DELETED":"✅ Product, its plans and stock records permanently deleted. Historical orders were preserved.","NOT_FOUND":"Product not found."}.get(result,"Could not delete product.")
-    await call.message.edit_text(msg,reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 Products",callback_data="adm:products", style="primary")]])); await callback_answer(call)
+    await transition_screen(call, msg,reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 Products",callback_data="adm:products", style="primary")]])); await callback_answer(call)
 
 
 @dp.callback_query(F.data.startswith("ac:addplan:"))
 async def ac_addplan(call:CallbackQuery,state:FSMContext):
     if not is_admin(call.from_user.id):await callback_answer(call, "Admin only",show_alert=True);return
     pid=int(call.data.rsplit(":",1)[1]);await state.update_data(stock_product_id=pid)
-    await call.message.edit_text("➕ <b>Plan Management</b>\nAdd customer plans and reseller prices separately. Both prices remain attached to the same plan and stock.",reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="➕ Add Customer Plan",callback_data=f"ac:addcustomerplan:{pid}",style="primary")],[InlineKeyboardButton(text="👑 Set Reseller Plan Price",callback_data=f"ac:addresellerplan:{pid}",style="primary")],[InlineKeyboardButton(text="📚 Bulk Add Customer + Reseller Prices",callback_data=f"ac:addplanmode:bulk:{pid}",style="primary")],[InlineKeyboardButton(text="🔙 Back to product",callback_data=f"ac:product:{pid}",style="primary")]]));await callback_answer(call)
+    await transition_screen(call, "➕ <b>Plan Management</b>\nAdd customer plans and reseller prices separately. Both prices remain attached to the same plan and stock.",reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="➕ Add Customer Plan",callback_data=f"ac:addcustomerplan:{pid}",style="primary")],[InlineKeyboardButton(text="👑 Set Reseller Plan Price",callback_data=f"ac:addresellerplan:{pid}",style="primary")],[InlineKeyboardButton(text="📚 Bulk Add Customer + Reseller Prices",callback_data=f"ac:addplanmode:bulk:{pid}",style="primary")],[InlineKeyboardButton(text="🔙 Back to product",callback_data=f"ac:product:{pid}",style="primary")]]));await callback_answer(call)
 
 @dp.callback_query(F.data.startswith("ac:addcustomerplan:"))
 async def ac_add_customer_plan_start(call:CallbackQuery,state:FSMContext):
@@ -1611,7 +1642,7 @@ async def ac_plan_delete(call:CallbackQuery):
     if not is_admin(call.from_user.id):await callback_answer(call,"Admin only",show_alert=True);return
     pid=int(call.data.rsplit(":",1)[1]);pl=await get_plan(pid)
     if not pl:await callback_answer(call,"Plan not found",show_alert=True);return
-    await call.message.edit_text(f"⚠️ <b>Delete plan {html.escape(pl['duration'])}?</b>\n\nThe plan will be removed from the customer catalogue. Existing keys and order history will be preserved by deactivating it.",reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🗑️ Confirm delete",callback_data=f"ac:plandeleteconfirm:{pid}",style="danger")],[InlineKeyboardButton(text="↩ Cancel",callback_data=f"ac:plan:{pid}",style="primary")]]));await callback_answer(call)
+    await transition_screen(call, f"⚠️ <b>Delete plan {html.escape(pl['duration'])}?</b>\n\nThe plan will be removed from the customer catalogue. Existing keys and order history will be preserved by deactivating it.",reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🗑️ Confirm delete",callback_data=f"ac:plandeleteconfirm:{pid}",style="danger")],[InlineKeyboardButton(text="↩ Cancel",callback_data=f"ac:plan:{pid}",style="primary")]]));await callback_answer(call)
 
 @dp.callback_query(F.data.startswith("ac:plandeleteconfirm:"))
 async def ac_plan_delete_confirm(call:CallbackQuery):
@@ -1619,7 +1650,7 @@ async def ac_plan_delete_confirm(call:CallbackQuery):
     pid=int(call.data.rsplit(":",1)[1]);pl=await get_plan(pid);ok=await deactivate_plan_admin(pid)
     if ok:await admin_log(call.from_user.id,"PLAN_DEACTIVATE",str(pid))
     product_id=pl.get("product_id") if pl else None
-    await call.message.edit_text("✅ Plan deleted from the active catalogue. Historical orders and keys are preserved." if ok else "Plan not found.",reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 Product",callback_data=f"ac:product:{product_id}",style="primary")]] if product_id else []));await callback_answer(call)
+    await transition_screen(call, "✅ Plan deleted from the active catalogue. Historical orders and keys are preserved." if ok else "Plan not found.",reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 Product",callback_data=f"ac:product:{product_id}",style="primary")]] if product_id else []));await callback_answer(call)
 
 @dp.callback_query(F.data=="ac:addproduct")
 async def ac_addproduct(call:CallbackQuery,state:FSMContext):
@@ -1639,7 +1670,7 @@ async def coupon_view(call:CallbackQuery):
     code=call.data.split(":",2)[2]; c=next((x for x in await list_coupons(100) if x['code']==code),None)
     if not c: await callback_answer(call,"Coupon not found",show_alert=True); return
     kb=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=("⏸️ Pause coupon" if c['active'] else "▶️ Activate coupon"),callback_data=f"cp:toggle:{code}", style="primary")],[InlineKeyboardButton(text="✏️ Edit discount / limit",callback_data=f"cp:edit:{code}", style="primary")],[InlineKeyboardButton(text="🗑️ Delete coupon",callback_data=f"cp:delete:{code}", style="danger")],[InlineKeyboardButton(text="🔙 Coupons",callback_data="adm:coupons", style="primary")]] + admin_nav_rows())
-    await call.message.edit_text(f"🎟️ <b>{html.escape(code)}</b>\nDiscount: {c['discount_percent']}%\nUsage: {c['used_count']}/{c['usage_limit'] or 'Unlimited'}\nStatus: {'Active' if c['active'] else 'Paused'}",reply_markup=kb); await callback_answer(call)
+    await transition_screen(call, f"🎟️ <b>{html.escape(code)}</b>\nDiscount: {c['discount_percent']}%\nUsage: {c['used_count']}/{c['usage_limit'] or 'Unlimited'}\nStatus: {'Active' if c['active'] else 'Paused'}",reply_markup=kb); await callback_answer(call)
 
 @dp.callback_query(F.data.startswith("cp:toggle:"))
 async def coupon_toggle(call:CallbackQuery):
@@ -1651,7 +1682,7 @@ async def coupon_toggle(call:CallbackQuery):
 
 async def coupon_view_refresh(call):
     code=call.data.split(":",2)[2]; c=next((x for x in await list_coupons(100) if x['code']==code),None)
-    if c: await call.message.edit_text(f"🎟️ <b>{html.escape(code)}</b>\nDiscount: {c['discount_percent']}%\nUsage: {c['used_count']}/{c['usage_limit'] or 'Unlimited'}\nStatus: {'Active' if c['active'] else 'Paused'}",reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=("⏸️ Pause coupon" if c['active'] else "▶️ Activate coupon"),callback_data=f"cp:toggle:{code}", style="primary")],[InlineKeyboardButton(text="✏️ Edit discount / limit",callback_data=f"cp:edit:{code}", style="primary")],[InlineKeyboardButton(text="🗑️ Delete coupon",callback_data=f"cp:delete:{code}", style="danger")],[InlineKeyboardButton(text="🔙 Coupons",callback_data="adm:coupons", style="primary")]] + admin_nav_rows()))
+    if c: await transition_screen(call, f"🎟️ <b>{html.escape(code)}</b>\nDiscount: {c['discount_percent']}%\nUsage: {c['used_count']}/{c['usage_limit'] or 'Unlimited'}\nStatus: {'Active' if c['active'] else 'Paused'}",reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=("⏸️ Pause coupon" if c['active'] else "▶️ Activate coupon"),callback_data=f"cp:toggle:{code}", style="primary")],[InlineKeyboardButton(text="✏️ Edit discount / limit",callback_data=f"cp:edit:{code}", style="primary")],[InlineKeyboardButton(text="🗑️ Delete coupon",callback_data=f"cp:delete:{code}", style="danger")],[InlineKeyboardButton(text="🔙 Coupons",callback_data="adm:coupons", style="primary")]] + admin_nav_rows()))
 
 @dp.callback_query(F.data.startswith("cp:edit:"))
 async def coupon_edit_start(call:CallbackQuery,state:FSMContext):
@@ -1663,7 +1694,7 @@ async def coupon_edit_start(call:CallbackQuery,state:FSMContext):
 async def coupon_delete(call:CallbackQuery):
     if not is_admin(call.from_user.id): await callback_answer(call,"Admin only",show_alert=True); return
     code=call.data.split(":",2)[2]; ok=await delete_coupon(code); await admin_log(call.from_user.id,"COUPON_DELETE",code)
-    await call.message.edit_text("✅ Coupon deleted." if ok else "Coupon not found.",reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 Coupons",callback_data="adm:coupons", style="primary")]])); await callback_answer(call)
+    await transition_screen(call, "✅ Coupon deleted." if ok else "Coupon not found.",reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 Coupons",callback_data="adm:coupons", style="primary")]])); await callback_answer(call)
 
 @dp.callback_query(F.data.startswith("setting:toggle:"))
 async def setting_toggle(call:CallbackQuery):
@@ -1690,7 +1721,7 @@ async def broadcast_audience(call:CallbackQuery,state:FSMContext):
     if not is_admin(call.from_user.id): await callback_answer(call,"Admin only",show_alert=True); return
     audience=call.data.split(":",1)[1]; await state.update_data(audience=audience,broadcast_items=[]); await state.set_state(AdminState.broadcast_collect)
     kb=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="✅ Finish & Preview",callback_data="bc:finish", style="success")],[InlineKeyboardButton(text="✖ Cancel",callback_data="bc:cancel", style="danger")]])
-    await call.message.edit_text(f"📢 <b>Broadcast to {audience}</b>\nNow send text, photo, video or other Telegram messages one by one. Use Add another after each message; Finish when ready.",reply_markup=kb); await callback_answer(call)
+    await transition_screen(call, f"📢 <b>Broadcast to {audience}</b>\nNow send text, photo, video or other Telegram messages one by one. Use Add another after each message; Finish when ready.",reply_markup=kb); await callback_answer(call)
 
 @dp.message(AdminState.broadcast_collect)
 async def broadcast_collect_message(message:Message,state:FSMContext):
@@ -1714,12 +1745,12 @@ async def broadcast_finish(call:CallbackQuery,state:FSMContext):
     d=await state.get_data(); items=d.get("broadcast_items",[])
     if not items: await callback_answer(call,"Add at least one message first",show_alert=True); return
     await state.set_state(AdminState.broadcast_confirm)
-    await call.message.edit_text(f"📢 <b>Confirm broadcast</b>\nAudience: {d.get('audience','all')}\nMessages: {len(items)}\nSend these messages to the selected audience?",reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🚀 Send broadcast",callback_data="bc:send", style="success")],[InlineKeyboardButton(text="✖ Cancel",callback_data="bc:cancel", style="danger")]] + admin_nav_rows())); await callback_answer(call)
+    await transition_screen(call, f"📢 <b>Confirm broadcast</b>\nAudience: {d.get('audience','all')}\nMessages: {len(items)}\nSend these messages to the selected audience?",reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🚀 Send broadcast",callback_data="bc:send", style="success")],[InlineKeyboardButton(text="✖ Cancel",callback_data="bc:cancel", style="danger")]] + admin_nav_rows())); await callback_answer(call)
 
 @dp.callback_query(F.data=="bc:cancel")
 async def broadcast_cancel(call:CallbackQuery,state:FSMContext):
     if not is_admin(call.from_user.id): await callback_answer(call,"Admin only",show_alert=True); return
-    await state.clear(); await call.message.edit_text("Broadcast cancelled.",reply_markup=admin_keyboard()); await callback_answer(call)
+    await state.clear(); await transition_screen(call, "Broadcast cancelled.",reply_markup=admin_keyboard()); await callback_answer(call)
 
 @dp.callback_query(F.data=="bc:send")
 async def broadcast_send(call:CallbackQuery,state:FSMContext):
@@ -1750,7 +1781,7 @@ async def broadcast_send(call:CallbackQuery,state:FSMContext):
         else: failed+=1
         await asyncio.sleep(0.04)
     await state.clear(); await admin_log(call.from_user.id,"BROADCAST",f"audience={audience}, messages={len(items)}, sent={sent}, failed={failed}")
-    await call.message.edit_text(f"✅ Broadcast complete\nMessages: {len(items)}\nUsers reached: {sent}\nFailed: {failed}",reply_markup=admin_keyboard())
+    await transition_screen(call, f"✅ Broadcast complete\nMessages: {len(items)}\nUsers reached: {sent}\nFailed: {failed}",reply_markup=admin_keyboard())
 
 @dp.message(AdminState.admin_input,F.text)
 async def admin_button_input(message:Message,state:FSMContext):
@@ -2168,10 +2199,10 @@ async def bulk_price_confirm(call:CallbackQuery,state:FSMContext):
     if not is_admin(call.from_user.id):await callback_answer(call,"Admin access required",show_alert=True);return
     action=call.data.rsplit(":",1)[-1];data=await state.get_data()
     if action=="cancel":
-        await state.clear();await call.message.edit_text("Bulk price update cancelled. No changes were saved.");await callback_answer(call);return
+        await state.clear();await transition_screen(call, "Bulk price update cancelled. No changes were saved.");await callback_answer(call);return
     mode=data.get("bulk_price_mode");entries=data.get("bulk_price_entries") or [];product_id=data.get("stock_product_id")
     if mode not in ("customer","reseller") or not entries or not product_id:
-        await state.clear();await call.message.edit_text("Preview expired. Start bulk plan pricing again.");await callback_answer(call);return
+        await state.clear();await transition_screen(call, "Preview expired. Start bulk plan pricing again.");await callback_answer(call);return
     try:
         if mode=="customer":
             results=await bulk_customer_plan_prices(product_id,entries)
@@ -2183,11 +2214,11 @@ async def bulk_price_confirm(call:CallbackQuery,state:FSMContext):
             for d,p in entries:await admin_log(call.from_user.id,"RESELLER_PLAN_BULK",f"product={product_id} duration={d} price={p}")
             summary=f"Reseller prices updated: {len(entries)}"
         await state.clear()
-        await call.message.edit_text("✅ <b>Bulk pricing saved successfully!</b>\n\n"+summary,
+        await transition_screen(call, "✅ <b>Bulk pricing saved successfully!</b>\n\n"+summary,
             reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 Back to Product",callback_data=f"ac:product:{product_id}",style="primary")]]))
     except Exception as exc:
         log.exception("Bulk plan price update failed")
-        await call.message.edit_text(f"❌ Nothing was saved. {html.escape(str(exc))}",
+        await transition_screen(call, f"❌ Nothing was saved. {html.escape(str(exc))}",
             reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 Back to Product",callback_data=f"ac:product:{product_id}",style="primary")]]))
     await callback_answer(call)
 
@@ -2197,18 +2228,18 @@ async def bulk_plan_confirm(call:CallbackQuery,state:FSMContext):
     action=call.data.rsplit(":",1)[-1]
     data=await state.get_data();plans=data.get("bulk_plans") or [];product_id=data.get("stock_product_id")
     if action=="cancel":
-        await state.clear();await call.message.edit_text("Bulk plan creation cancelled. No plans were saved.");await callback_answer(call);return
+        await state.clear();await transition_screen(call, "Bulk plan creation cancelled. No plans were saved.");await callback_answer(call);return
     if not plans or not product_id:
-        await state.clear();await call.message.edit_text("Preview expired. Please start bulk plan creation again.");await callback_answer(call);return
+        await state.clear();await transition_screen(call, "Preview expired. Please start bulk plan creation again.");await callback_answer(call);return
     try:
         created=await add_plans_bulk(product_id,plans)
         for pl in created: await admin_log(call.from_user.id,"PLAN_CREATE",f"{pl['id']} {pl['duration']} product={product_id} bulk")
         await state.clear()
         summary="\n".join(f"• {html.escape(pl['duration'])}" for pl in created)
-        await call.message.edit_text(f"✅ <b>{len(created)} plan(s) saved successfully!</b>\n\n{summary}\n\nAll plans were committed together. Upload stock for each plan next.",reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 Back to Product",callback_data=f"ac:product:{product_id}",style="primary")]]))
+        await transition_screen(call, f"✅ <b>{len(created)} plan(s) saved successfully!</b>\n\n{summary}\n\nAll plans were committed together. Upload stock for each plan next.",reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 Back to Product",callback_data=f"ac:product:{product_id}",style="primary")]]))
     except Exception as exc:
         log.exception("Atomic bulk plan creation failed")
-        await call.message.edit_text(f"⚠️ No plans were saved. {html.escape(str(exc)[:250])}",reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 Back to Product",callback_data=f"ac:product:{product_id}",style="primary")]]))
+        await transition_screen(call, f"⚠️ No plans were saved. {html.escape(str(exc)[:250])}",reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 Back to Product",callback_data=f"ac:product:{product_id}",style="primary")]]))
         await state.clear()
     await callback_answer(call)
 
@@ -2247,18 +2278,18 @@ async def stock_keys_preview_action(call:CallbackQuery,state:FSMContext):
     if not is_admin(call.from_user.id):await callback_answer(call,"Admin access required",show_alert=True);return
     action=call.data.rsplit(":",1)[1];data=await state.get_data()
     if action=="cancel":
-        await state.clear();await call.message.edit_text("Stock import cancelled. No keys were saved.",reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 Stock Manager",callback_data="adm:stock",style="primary")]]));await callback_answer(call);return
+        await state.clear();await transition_screen(call, "Stock import cancelled. No keys were saved.",reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 Stock Manager",callback_data="adm:stock",style="primary")]]));await callback_answer(call);return
     keys=data.get("pending_stock_keys") or [];plan_id=data.get("stock_plan_id")
     if not keys or not plan_id or not await get_plan(plan_id):
-        await state.clear();await call.message.edit_text("Stock preview expired. Please start again.");await callback_answer(call,show_alert=True);return
+        await state.clear();await transition_screen(call, "Stock preview expired. Please start again.");await callback_answer(call,show_alert=True);return
     added=await add_stock(plan_id,keys)
     submitted=int(data.get("stock_submitted",len(keys)))
     await admin_log(call.from_user.id,"KEY_BULK_UPLOAD",f"plan={plan_id}, added={added}, submitted={submitted}")
     await state.clear()
     if added != len(keys):
-        await call.message.edit_text(f"⚠️ <b>Stock import partially blocked</b>\n\nSubmitted: {submitted}\nAdded: {added}\n\nSome keys became duplicates while this import was being confirmed. Please review and resend only the missing unique keys.",reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔑 Add more stock",callback_data="stk:start",style="primary")],[InlineKeyboardButton(text="📋 View inventory",callback_data="stk:catalog",style="primary")]]))
+        await transition_screen(call, f"⚠️ <b>Stock import partially blocked</b>\n\nSubmitted: {submitted}\nAdded: {added}\n\nSome keys became duplicates while this import was being confirmed. Please review and resend only the missing unique keys.",reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔑 Add more stock",callback_data="stk:start",style="primary")],[InlineKeyboardButton(text="📋 View inventory",callback_data="stk:catalog",style="primary")]]))
     else:
-        await call.message.edit_text(f"✅ <b>Stock import complete</b>\n\n📥 Submitted: {submitted}\n➕ Added: {added}\n♻️ Duplicates: 0\n\nInventory updated successfully.",reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔑 Add more stock",callback_data="stk:start",style="primary")],[InlineKeyboardButton(text="📋 View inventory",callback_data="stk:catalog",style="primary")],[InlineKeyboardButton(text="🏠 Admin menu",callback_data="stk:admin",style="primary")]]))
+        await transition_screen(call, f"✅ <b>Stock import complete</b>\n\n📥 Submitted: {submitted}\n➕ Added: {added}\n♻️ Duplicates: 0\n\nInventory updated successfully.",reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔑 Add more stock",callback_data="stk:start",style="primary")],[InlineKeyboardButton(text="📋 View inventory",callback_data="stk:catalog",style="primary")],[InlineKeyboardButton(text="🏠 Admin menu",callback_data="stk:admin",style="primary")]]))
     await callback_answer(call)
 
 async def render_plan_keys(target, plan_id, offset=0):
@@ -2319,7 +2350,7 @@ async def stock_remove_key(call:CallbackQuery):
 @dp.callback_query(F.data=="stk:admin")
 async def stock_back_admin(call:CallbackQuery,state:FSMContext):
     if not is_admin(call.from_user.id):await callback_answer(call, "Admin access required",show_alert=True);return
-    await state.clear();await call.message.edit_text("⚔️ <b>Admin Control</b>\nChoose a management section:",reply_markup=admin_keyboard());await callback_answer(call, )
+    await state.clear();await transition_screen(call, "⚔️ <b>Admin Control</b>\nChoose a management section:",reply_markup=admin_keyboard());await callback_answer(call, )
 
 @dp.callback_query(F.data=="stk:cancel")
 async def stock_flow_cancel(call:CallbackQuery,state:FSMContext):
