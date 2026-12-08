@@ -333,17 +333,16 @@ def plan_keyboard(product,user=None):
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 def success_message(game,duration,quantity,key):
-    # Standalone delivery message: never included in navigation cleanup.
+    # Keep credentials in Telegram's monospace preformatted block for easy copying.
     keys=html.escape(key or "")
-    return ("✦ <b>YOUR DIGITAL DELIVERY</b>\n"
-            "<code>────────────────────</code>\n\n"
-            f"<b>Item</b>      {html.escape(game)}\n"
-            f"<b>Validity</b>  {html.escape(duration)}\n"
-            f"<b>Quantity</b>  {quantity}\n\n"
-            "<b>ACCESS CREDENTIAL</b>\n"
-            f"<pre>{keys}</pre>\n"
-            "<code>────────────────────</code>\n"
-            "<i>Keep this message for your records. You may delete it yourself.</i>")
+    return ("✅ <b>Payment Successful!</b>\\n\\n"
+            f"🎮 <b>Game:</b> {html.escape(game)}\\n"
+            f"⏳ <b>Duration:</b> {html.escape(duration)}\\n"
+            f"📦 <b>Quantity:</b> {quantity}\\n\\n"
+            "🔑 <b>Your Key:</b>\\n"
+            f"<pre>{keys}</pre>\\n"
+            "🙏 <b>Thank you for your purchase!</b>\\n"
+            "<i>Keep this message safe for future use.</i>")
 
 async def transition_screen(call: CallbackQuery, text: str, reply_markup=None):
     """Replace a clicked navigation screen without touching delivery messages."""
