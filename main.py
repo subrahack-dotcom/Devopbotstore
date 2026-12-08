@@ -574,7 +574,7 @@ def no_stock_refund_message(amount):
           "This product is currently out of stock.\n\n"
           f"Your ₹{value} has been returned to your wallet.\n"
           "Please check back later or contact admin.")
-    return text, InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="📞 Contact Admin",url="https://t.me/subro98")]])
+    return text, InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="📞 Contact Admin",url="https://t.me/RootMasters")]])
 
 def pending_order_message(order):
     text=("⏳ <b>Order Processing</b>\n\n"
@@ -582,7 +582,7 @@ def pending_order_message(order):
           f"Order ID: <code>{html.escape(str(order['order_id']))}</code>\n"
           "Status: <b>Pending — Awaiting confirmation</b>\n\n"
           "Please contact our Admin if you need any assistance. You will receive your key once the order is completed.")
-    kb=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="📞 Contact Admin",url="https://t.me/subro98")]])
+    kb=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="📞 Contact Admin",url="https://t.me/RootMasters")]])
     return text,kb
 
 async def adminshops_generate_for_order(order):
@@ -617,7 +617,9 @@ async def adminshops_generate_for_order(order):
                     err=data.get("error")
                     note=err.get("message") if isinstance(err,dict) else err
                     note=str(note or f"AdminShops HTTP {response.status}")
-                    # Any 5xx response is treated as ambiguous; keep funds and order pending.
+                    # Refund only explicit zero-stock responses; ambiguous failures stay pending.
+                    if await auto_refund_supplier_zero_stock(order, request_key, note):
+                        return True
                     await mark_adminshops_pending(order["order_id"],request_key,note)
                     latest=await get_order(order["order_id"]); text,kb=pending_order_message(latest)
                     await bot.send_message(order["user_id"],text,reply_markup=kb); await notify_adminshops_pending(latest,note)
@@ -681,6 +683,8 @@ async def adminshops_generate_for_order(order):
     err=data.get("error")
     note=err.get("message") if isinstance(err,dict) else err
     note=str(note or "AdminShops did not return keys or a launch object. Check supplier dashboard before resolving; do not retry automatically.")
+    if await auto_refund_supplier_zero_stock(order, request_key, note):
+        return True
     await mark_adminshops_pending(order["order_id"],request_key,note)
     latest=await get_order(order["order_id"]); text,kb=pending_order_message(latest)
     await bot.send_message(order["user_id"],text,reply_markup=kb); await notify_adminshops_pending(latest,note)
@@ -697,6 +701,48 @@ async def notify_adminshops_pending(order,note):
     for admin_id in ADMIN_IDS:
         try: await bot.send_message(admin_id,msg)
         except Exception: log.exception("Could not notify admin about pending AdminShops order")
+
+
+def is_confirmed_supplier_zero_stock(note):
+    """Only auto-refund an explicit supplier response that confirms zero stock."""
+    value = str(note or "").casefold()
+    return ("out of stock" in value and
+            ("only 0 key" in value or "0 key(s) left" in value or "zero key" in value))
+
+
+async def auto_refund_supplier_zero_stock(order, request_key, note):
+    """Use the existing row-locked, reference-idempotent refund transaction."""
+    if not order or not is_confirmed_supplier_zero_stock(note):
+        return False
+    await mark_adminshops_pending(order["order_id"], request_key, note)
+    refund = await refund_adminshops_pending(order["order_id"], 0)
+    if not refund:
+        return False
+    if refund.get("credited"):
+        message = ("📦 <b>Out of Stock — Order Refunded</b>\n\n"
+                   f"Order ID: <code>{html.escape(str(order['order_id']))}</code>\n"
+                   "The supplier confirmed that no keys were available for this duration.\n"
+                   f"₹{refund['amount']:.2f} has been automatically credited to your wallet.")
+        keyboard = InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="📞 Contact Admin", url="https://t.me/RootMasters")]
+        ])
+        try:
+            await bot.send_message(refund["user_id"], message, reply_markup=keyboard)
+        except Exception:
+            log.exception("Could not notify customer about automatic supplier out-of-stock refund")
+    for admin_id in ADMIN_IDS:
+        try:
+            await bot.send_message(
+                admin_id,
+                f"♻️ <b>Automatic Out-of-Stock Refund</b>\n\n"
+                f"Order: <code>{html.escape(str(order['order_id']))}</code>\n"
+                f"Customer ID: <code>{refund['user_id']}</code>\n"
+                f"Refund: ₹{refund['amount']:.2f}\n"
+                "Supplier explicitly reported zero stock; funds returned to the customer's wallet."
+            )
+        except Exception:
+            log.exception("Could not notify admin about automatic supplier out-of-stock refund")
+    return True
 
 
 _wallet_purchase_locks = {}
@@ -2329,7 +2375,7 @@ async def adminshops_pending_refund(call:CallbackQuery):
     await callback_answer(call,"Refund processed." if result["credited"] else "Already refunded.",show_alert=True)
     if result["credited"]:
         try:
-            await bot.send_message(result["user_id"],f"💰 <b>Order Cancelled & Wallet Refunded</b>\n\nOrder ID: <code>{html.escape(order_id)}</code>\n₹{result['amount']:.2f} has been credited to your wallet.",reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="📞 Contact Admin",url="https://t.me/subro98")]]))
+            await bot.send_message(result["user_id"],f"💰 <b>Order Cancelled & Wallet Refunded</b>\n\nOrder ID: <code>{html.escape(order_id)}</code>\n₹{result['amount']:.2f} has been credited to your wallet.",reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="📞 Contact Admin",url="https://t.me/RootMasters")]]))
         except Exception: log.exception("Could not notify customer about AdminShops refund")
     await admin_log(call.from_user.id,"ADMINSHOPS_REFUND",order_id)
 

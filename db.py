@@ -768,7 +768,7 @@ async def refund_adminshops_pending(order_id, admin_id):
                 return {"credited": False, "user_id": o.user_id, "amount": float(o.amount_inr)}
             amount = round(float(o.amount_inr), 2)
             user.wallet_balance = round(float(user.wallet_balance or 0) + amount, 2)
-            s.add(WalletTransaction(user_id=o.user_id, amount=amount, kind="CREDIT", note=f"AdminShops pending refund {order_id}", admin_id=admin_id, reference_id=f"ORDER_REFUND:{order_id}"))
+            s.add(WalletTransaction(user_id=o.user_id, amount=amount, kind="CREDIT", note=f"Automatic/Manual supplier out-of-stock refund {order_id}", admin_id=admin_id, reference_id=f"ORDER_REFUND:{order_id}"))
             o.status = "REFUNDED"
             o.adminshops_note = f"Refunded by admin {admin_id}"
             return {"credited": True, "user_id": o.user_id, "amount": amount}
