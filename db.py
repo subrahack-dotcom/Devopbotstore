@@ -190,7 +190,7 @@ async def init_db():
         # Migrate only the old built-in contact; preserve any custom admin setting.
         await conn.execute(text(
             "UPDATE bot_settings SET value='@RootMasters' "
-            "WHERE key='support_username' AND value='@RootMasters'"
+            "WHERE key='support_username' AND value='@subro98'"
         ))
         # Flatten the old game-based catalogue into one global category hierarchy.
         # Keep the legacy game column for backward-compatible schema safety, but it
@@ -630,8 +630,27 @@ async def credit_wallet_for_no_stock(order_id):
             order.status="REFUNDED"
             return {"credited":True,"user_id":order.user_id,"amount":amount}
 
+async def _canonical_pid_duration(value):
+    """Normalize common duration spelling variants without changing stored plan labels."""
+    value = " ".join(str(value or "").strip().casefold().split())
+    value = value.replace("-", " ").replace("_", " ")
+    match = __import__("re").fullmatch(r"(\d+)\s*([a-z]+)", value)
+    if not match:
+        return value
+    amount, unit = match.groups()
+    aliases = {
+        "d": "day", "day": "day", "days": "day",
+        "h": "hour", "hr": "hour", "hrs": "hour", "hour": "hour", "hours": "hour",
+        "w": "week", "wk": "week", "wks": "week", "week": "week", "weeks": "week",
+        "m": "month", "mo": "month", "mos": "month", "month": "month", "months": "month",
+        "y": "year", "yr": "year", "yrs": "year", "year": "year", "years": "year",
+        "min": "minute", "mins": "minute", "minute": "minute", "minutes": "minute",
+    }
+    return f"{amount} {aliases.get(unit, unit)}"
+
+
 async def bulk_set_adminshops_pids(product_id, entries):
-    """Atomically update AdminShops PIDs by existing plan duration; never alter prices/plans."""
+    """Atomically update PIDs using exact or normalized existing plan durations only."""
     normalized=[]
     seen=set()
     for duration, pid in entries:
@@ -641,11 +660,11 @@ async def bulk_set_adminshops_pids(product_id, entries):
             raise ValueError("Invalid duration")
         if pid_text not in ("0", "") and (not pid_text.isdigit() or int(pid_text)<=0 or len(pid_text)>80):
             raise ValueError(f"Invalid PID for {duration}; use a positive numeric PID or 0 to clear")
-        key=duration.casefold()
+        key=_canonical_pid_duration(duration)
         if key in seen:
             raise ValueError(f"Duplicate duration: {duration}")
         seen.add(key)
-        normalized.append((duration, None if pid_text in ("0", "") else pid_text))
+        normalized.append((duration, key, None if pid_text in ("0", "") else pid_text))
     if not normalized:
         raise ValueError("No PID rows supplied")
     async with Session() as s:
@@ -656,18 +675,32 @@ async def bulk_set_adminshops_pids(product_id, entries):
             plans=(await s.scalars(select(ProductPlan).where(
                 ProductPlan.product_id==int(product_id), ProductPlan.active==True
             ).with_for_update())).all()
-            by_duration={p.duration.strip().casefold():p for p in plans}
+            # Prefer exact labels, then accept safe singular/plural/unit aliases.
+            exact={p.duration.strip().casefold():p for p in plans}
+            canonical={}
+            ambiguous=set()
+            for p in plans:
+                key=_canonical_pid_duration(p.duration)
+                if key in canonical and canonical[key].id != p.id:
+                    ambiguous.add(key)
+                else:
+                    canonical[key]=p
             missing=[]
             updated=[]
-            for duration,pid_value in normalized:
-                plan=by_duration.get(duration.casefold())
+            for duration,key,pid_value in normalized:
+                plan=exact.get(duration.casefold())
+                if plan is None:
+                    if key in ambiguous:
+                        raise ValueError(f"Duration '{duration}' matches multiple existing plans; use the exact plan label")
+                    plan=canonical.get(key)
                 if not plan:
                     missing.append(duration)
                     continue
                 plan.adminshops_pid=pid_value
                 updated.append({"id":plan.id,"duration":plan.duration,"adminshops_pid":pid_value})
             if missing:
-                raise ValueError("Duration not found: " + ", ".join(missing))
+                available=", ".join(p.duration for p in plans) or "(no active plans found)"
+                raise ValueError("Duration not found: " + ", ".join(missing) + ". Available active durations for this product: " + available)
             return updated
 
 
