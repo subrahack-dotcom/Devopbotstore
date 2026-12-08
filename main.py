@@ -209,6 +209,7 @@ def admin_keyboard():
         [InlineKeyboardButton(text="📊 Dashboard",callback_data="adm:dashboard", style="primary"),InlineKeyboardButton(text="👥 Users",callback_data="adm:users", style="primary")],
         [InlineKeyboardButton(text="💰 Wallet",callback_data="adm:wallet", style="primary"),InlineKeyboardButton(text="📦 Products",callback_data="adm:products", style="primary")],
         [InlineKeyboardButton(text="💳 Payments",callback_data="adm:payments", style="success")],
+        [InlineKeyboardButton(text="🔑 Key Stock & Inventory",callback_data="adm:stock", style="success")],
         [InlineKeyboardButton(text="👑 Resellers",callback_data="adm:resellers", style="primary"),InlineKeyboardButton(text="📢 Broadcast",callback_data="adm:broadcast", style="primary")],
         [InlineKeyboardButton(text="🎟️ Coupons",callback_data="adm:coupons", style="primary"),InlineKeyboardButton(text="⚙️ Settings",callback_data="adm:settings", style="primary")],
         [InlineKeyboardButton(text="⏳ Pending Orders",callback_data="adm:pendingorders", style="primary"),InlineKeyboardButton(text="🧾 Payment Check",callback_data="adm:paymentcheck", style="success")],
@@ -568,11 +569,11 @@ async def quantity_custom_received(message:Message,state:FSMContext):
 
 def no_stock_refund_message(amount):
     value = f"{float(amount):g}"
-    text=("📦 <b>Out of Stock!</b>\n"
+    text=("⚠️ <b>Order Could Not Be Completed</b>\n"
           "━━━━━━━━━━━━━━━━━━━━\n"
-          "This product is currently out of stock.\n\n"
-          f"Your ₹{value} has been returned to your wallet.\n"
-          "Please check back later or contact admin.")
+          "We couldn't complete this order right now.\n\n"
+          f"₹{value} has been safely returned to your wallet.\n"
+          "You can use your wallet balance for another purchase or contact support.")
     return text, InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="📞 Contact Admin",url="https://t.me/RootMasters")]])
 
 def pending_order_message(order):
@@ -718,10 +719,10 @@ async def auto_refund_supplier_zero_stock(order, request_key, note):
     if not refund:
         return False
     if refund.get("credited"):
-        message = ("📦 <b>Out of Stock — Order Refunded</b>\n\n"
+        message = ("✅ <b>Order Refunded</b>\n\n"
                    f"Order ID: <code>{html.escape(str(order['order_id']))}</code>\n"
-                   "The supplier confirmed that no keys were available for this duration.\n"
-                   f"₹{refund['amount']:.2f} has been automatically credited to your wallet.")
+                   "Your order could not be completed.\n"
+                   f"₹{refund['amount']:.2f} has been safely credited to your wallet.")
         keyboard = InlineKeyboardMarkup(inline_keyboard=[
             [InlineKeyboardButton(text="📞 Contact Admin", url="https://t.me/RootMasters")]
         ])
@@ -2560,9 +2561,11 @@ async def run_webhook_server():
                 return web.Response(text="Unknown order")
             # Never trust webhook payload alone: perform authoritative server-to-server verification.
             is_paid,status,paid_amount=await famgateway_payment_confirmed(order)
-            try:webhook_amount=round(float(payload.get("amount") or payload.get("payable_amount") or 0),2)
-            except (TypeError,ValueError):webhook_amount=0.0
-            if is_paid and abs(webhook_amount-order["amount_inr"])<0.005 and abs(paid_amount-order["amount_inr"])<0.005:
+            # The server-to-server verification above already checks the exact
+            # provider order ID and amount against our stored order. Do not make
+            # delivery depend on optional webhook amount fields; some valid
+            # provider events omit them. The signed webhook is only a trigger.
+            if is_paid and abs(paid_amount-order["amount_inr"])<0.005:
                 await deliver_famgateway_order(order)
             elif status=="EXPIRED":
                 await expire_order(order["order_id"])
