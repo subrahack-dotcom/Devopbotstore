@@ -336,15 +336,15 @@ def plan_keyboard(product,user=None):
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 def success_message(game,duration,quantity,key):
-    # Keep credentials in Telegram's monospace preformatted block for easy copying.
+    # Keep the key in Telegram code formatting for easy double-tap selection.
     keys=html.escape(key or "")
-    return ("✅ <b>Payment Successful!</b>\\n\\n"
-            f"🎮 <b>Game:</b> {html.escape(game)}\\n"
-            f"⏳ <b>Duration:</b> {html.escape(duration)}\\n"
-            f"📦 <b>Quantity:</b> {quantity}\\n\\n"
-            "🔑 <b>Your Key:</b>\\n"
-            f"<pre>{keys}</pre>\\n"
-            "🙏 <b>Thank you for your purchase!</b>\\n"
+    return ("✅ <b>Payment Successful!</b>\n\n"
+            f"🎮 <b>Game:</b> {html.escape(game)}\n"
+            f"⏳ <b>Duration:</b> {html.escape(duration)}\n"
+            f"📦 <b>Quantity:</b> {quantity}\n\n"
+            "🔑 <b>Your Key:</b>\n"
+            f"<code>{keys}</code>\n"
+            "🙏 <b>Thank you for your purchase!</b>\n"
             "<i>Keep this message safe for future use.</i>")
 
 
