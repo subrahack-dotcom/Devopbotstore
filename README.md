@@ -37,3 +37,13 @@ The startup migration adds the FamGateway order reference and unique index witho
 ## Important
 
 Live FamGateway merchant access, Railway deployment, Telegram delivery and real-money transactions cannot be tested from this build environment. Confirm the provider's terms and that your product category is permitted before accepting payments. Never share your API key, bot token or database URL.
+
+
+## Successful Purchase Topic Feed
+
+To post successful, delivered purchases into one Telegram forum topic, add these Railway variables:
+
+- `PURCHASE_FEED_GROUP_ID`: numeric Telegram supergroup chat ID (usually starts with `-100`).
+- `PURCHASE_FEED_TOPIC_ID`: numeric `message_thread_id` of the target forum topic.
+
+Add the bot to the group and allow it to send messages. The group must have Topics enabled, and the bot must be able to post in the selected topic. The notification is posted only after a key is delivered, never for pending/failed/top-up orders. Each order is claimed in PostgreSQL once to prevent duplicate posts. The Shop Now button opens the bot's `https://t.me/<bot_username>?start=shop` deep link.

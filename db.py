@@ -239,6 +239,7 @@ async def init_db():
             "CREATE UNIQUE INDEX IF NOT EXISTS ux_wallet_transactions_reference ON wallet_transactions (reference_id) WHERE reference_id IS NOT NULL",
             "CREATE TABLE IF NOT EXISTS purchase_broadcasts (order_id VARCHAR(64) PRIMARY KEY, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())",
             "ALTER TABLE purchase_broadcasts ADD COLUMN IF NOT EXISTS status VARCHAR(16) NOT NULL DEFAULT 'SENT'",
+            "CREATE TABLE IF NOT EXISTS purchase_topic_notifications (order_id VARCHAR(64) PRIMARY KEY, status VARCHAR(16) NOT NULL DEFAULT 'SENDING', created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())",
             "ALTER TABLE products ADD COLUMN IF NOT EXISTS category VARCHAR(100) NOT NULL DEFAULT 'Other Products'",
             "ALTER TABLE products ADD COLUMN IF NOT EXISTS game VARCHAR(80) NOT NULL DEFAULT 'Free Fire'",
             "UPDATE products SET game = '__all__'",
@@ -508,7 +509,7 @@ async def create_order(user_id, plan_id, amount, quantity=1, payment_method="FAM
 async def get_order(order_id):
     async with Session() as s:
         o=await s.get(Order,order_id)
-        return {"order_id":o.order_id,"user_id":o.user_id,"product_id":o.product_id,"plan_id":o.plan_id,"duration":o.duration,"quantity":o.quantity,"amount_inr":float(o.amount_inr),"status":o.status,"payment_method":o.payment_method,"famgateway_order_id":o.famgateway_order_id,"created_at":o.created_at,"expires_at":o.expires_at,"adminshops_request_key":o.adminshops_request_key,"adminshops_note":o.adminshops_note} if o else None
+        return {"order_id":o.order_id,"user_id":o.user_id,"product_id":o.product_id,"plan_id":o.plan_id,"duration":o.duration,"quantity":o.quantity,"amount_inr":float(o.amount_inr),"status":o.status,"payment_method":o.payment_method,"key_text":o.key_text,"paid_at":o.paid_at,"famgateway_order_id":o.famgateway_order_id,"created_at":o.created_at,"expires_at":o.expires_at,"adminshops_request_key":o.adminshops_request_key,"adminshops_note":o.adminshops_note} if o else None
 
 async def set_famgateway_order_id(order_id, famgateway_order_id):
     async with Session() as s:
@@ -1375,6 +1376,28 @@ async def finish_purchase_broadcast(order_id, sent_count):
     async with engine.begin() as conn:
         await conn.execute(text("UPDATE purchase_broadcasts SET status=:status WHERE order_id=:oid"),
                            {"status": status, "oid": str(order_id)})
+
+async def claim_purchase_topic_notification(order_id):
+    """Atomically claim an order once; never re-post the same order to a topic."""
+    async with engine.begin() as conn:
+        result = await conn.execute(text("""
+            INSERT INTO purchase_topic_notifications (order_id, status)
+            VALUES (:oid, 'SENDING')
+            ON CONFLICT (order_id) DO NOTHING
+            RETURNING order_id
+        """), {"oid": str(order_id)})
+        return result.scalar_one_or_none() is not None
+
+
+async def finish_purchase_topic_notification(order_id, status):
+    status = "SENT" if str(status).upper() == "SENT" else "FAILED"
+    async with engine.begin() as conn:
+        await conn.execute(text("""
+            UPDATE purchase_topic_notifications
+            SET status=:status, updated_at=NOW()
+            WHERE order_id=:oid
+        """), {"status": status, "oid": str(order_id)})
+
 
 async def set_key_status(key_id, status):
     if status not in {"AVAILABLE","SOLD","EXPIRED"}:return False

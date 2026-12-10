@@ -52,3 +52,12 @@ WELCOME / EMOJI STYLE UPDATE (2026-12-07):
 - Updated verification and primary menu copy to match.
 - Preserved existing bot features and DB; no schema reset or data migration included.
 - Validation: Python syntax compilation and ZIP integrity; no live Telegram/Railway test.
+
+
+PURCHASE TOPIC FEED IMPLEMENTATION (2026-12-10):
+- Added a private group-topic purchase feed controlled by PURCHASE_FEED_GROUP_ID and PURCHASE_FEED_TOPIC_ID.
+- Posts the approved ORDER COMPLETED layout with masked buyer name, product, duration, fully masked key, IST completion time, and SHOP NOW deep link.
+- Integrated after successful key delivery for FamGateway stock orders, wallet purchases, AdminShops auto-generated keys, and admin manual AdminShops delivery. Wallet top-ups and pending/failed/refunded orders are excluded.
+- Added PostgreSQL purchase_topic_notifications idempotency table; one order can be claimed only once.
+- Added key_text and paid_at to get_order result for notification construction.
+- Validation: Python compilation and ZIP integrity; live Telegram group/topic and live purchase test still required.

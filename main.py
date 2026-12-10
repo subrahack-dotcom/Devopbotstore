@@ -18,7 +18,7 @@ from db import (init_db, close_db, is_user_banned, get_or_create_user, list_cate
                 admin_orders as db_admin_orders, admin_user, admin_users_overview, admin_users_page, set_banned, adjust_wallet, wallet_history, admin_stock_summary,
                 set_reseller, set_reseller_pricing, edit_product, deactivate_product, create_coupon, set_user_phone,
                 set_bot_setting, get_bot_settings, recent_admin_logs, admin_log, record_refund, refund_history, list_keys, user_order_stats, list_resellers, list_coupons, update_coupon, delete_coupon, set_product_maintenance, find_duplicate_stock_keys, remove_stock_key, delete_category_admin, delete_product_admin,
-                attach_referrer, award_referral_after_purchase, referral_stats, claim_referral_reward, add_referral_stock, health_check, admin_all_products, admin_all_plans, edit_plan_admin, deactivate_plan_admin, add_or_update_customer_plan, update_reseller_price_by_duration, bulk_customer_plan_prices, bulk_reseller_plan_prices, set_plan_adminshops_pid, bulk_set_adminshops_pids, claim_adminshops_generation, mark_adminshops_pending, complete_adminshops_order, refund_adminshops_pending, list_adminshops_pending_orders, broadcast_user_ids, claim_purchase_broadcast, finish_purchase_broadcast, rename_category_admin, category_products_admin, create_category_admin, add_plans_bulk, payment_reconciliation, search_catalog, list_games, create_game, rename_game, archive_game)
+                attach_referrer, award_referral_after_purchase, referral_stats, claim_referral_reward, add_referral_stock, health_check, admin_all_products, admin_all_plans, edit_plan_admin, deactivate_plan_admin, add_or_update_customer_plan, update_reseller_price_by_duration, bulk_customer_plan_prices, bulk_reseller_plan_prices, set_plan_adminshops_pid, bulk_set_adminshops_pids, claim_adminshops_generation, mark_adminshops_pending, complete_adminshops_order, refund_adminshops_pending, list_adminshops_pending_orders, broadcast_user_ids, claim_purchase_broadcast, finish_purchase_broadcast, claim_purchase_topic_notification, finish_purchase_topic_notification, rename_category_admin, category_products_admin, create_category_admin, add_plans_bulk, payment_reconciliation, search_catalog, list_games, create_game, rename_game, archive_game)
 from famgateway import create_qr as fam_create_qr, verify_payment as fam_verify_payment, close_famgateway_session
 
 logging.basicConfig(level=logging.INFO)
@@ -80,6 +80,8 @@ async def deliver_famgateway_order(order):
     if result and result.get("key_text"):
         plan = await get_plan(order["plan_id"]) if order.get("plan_id") else None
         await bot.send_message(order["user_id"], success_message(plan["product_name"] if plan else "Product", order["duration"], order["quantity"], result["key_text"]))
+        latest_order = await get_order(order_id)
+        await send_purchase_topic_notification(latest_order, plan["product_name"] if plan else "Product")
     elif result and not result.get("key_text") and not result.get("already_paid"):
         latest = await get_order(order_id)
         if latest and await adminshops_generate_for_order(latest):
@@ -344,6 +346,81 @@ def success_message(game,duration,quantity,key):
             f"<pre>{keys}</pre>\\n"
             "🙏 <b>Thank you for your purchase!</b>\\n"
             "<i>Keep this message safe for future use.</i>")
+
+
+_purchase_feed_bot_username = None
+
+
+def _mask_buyer_name(value):
+    name = " ".join(str(value or "Customer").strip().split()).split(" ")[0]
+    if len(name) <= 1:
+        return name[:1] + "**"
+    if len(name) == 2:
+        return name[0] + "**"
+    return name[:2] + "**" + name[-1]
+
+
+async def send_purchase_topic_notification(order, product_name=None):
+    """Post one successful delivered order to the configured Telegram forum topic."""
+    global _purchase_feed_bot_username
+    group_id = os.getenv("PURCHASE_FEED_GROUP_ID", "").strip()
+    topic_id = os.getenv("PURCHASE_FEED_TOPIC_ID", "").strip()
+    if not group_id or not topic_id:
+        log.info("Purchase topic feed disabled: configure PURCHASE_FEED_GROUP_ID and PURCHASE_FEED_TOPIC_ID")
+        return False
+    if not order or order.get("status") != "PAID" or not str(order.get("key_text") or "").strip():
+        return False
+    if str(order.get("payment_method") or "").upper() in ("TOPUP", "FAM_TOPUP"):
+        return False
+    order_id = str(order.get("order_id") or "").strip()
+    if not order_id:
+        return False
+    claimed = await claim_purchase_topic_notification(order_id)
+    if not claimed:
+        log.info("Purchase topic notification already claimed for order %s", order_id)
+        return False
+    try:
+        chat_id = int(group_id)
+        thread_id = int(topic_id)
+        if thread_id <= 0:
+            raise ValueError("PURCHASE_FEED_TOPIC_ID must be a positive message_thread_id")
+        buyer = await get_user(int(order["user_id"]))
+        buyer_name = _mask_buyer_name((buyer or {}).get("full_name"))
+        duration = str(order.get("duration") or "")
+        paid_at = order.get("paid_at") or datetime.now(timezone.utc)
+        if paid_at.tzinfo is None:
+            paid_at = paid_at.replace(tzinfo=timezone.utc)
+        ist_time = paid_at.astimezone(timezone(timedelta(hours=5, minutes=30)))
+        if not _purchase_feed_bot_username:
+            me = await bot.get_me()
+            _purchase_feed_bot_username = me.username
+        if not _purchase_feed_bot_username:
+            raise RuntimeError("Bot username is unavailable")
+        shop_url = f"https://t.me/{_purchase_feed_bot_username}?start=shop"
+        message_text = (
+            "🛍 <b>ORDER COMPLETED</b>\n"
+            "━━━━━━━━━━━━━━━━━━━━\n"
+            f"🇮🇳 {html.escape(buyer_name)} just bought\n"
+            f"📦 {html.escape(str(product_name or 'Product'))} · {html.escape(duration)}\n"
+            f"🔑Key:-  <code>{'•' * 14}</code>\n"
+            "━━━━━━━━━━━━━━━━━━━━\n"
+            f"⚡ Delivered instantly · {ist_time.strftime('%d %b, %H:%M')}"
+        )
+        keyboard = InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="SHOP NOW", url=shop_url)]
+        ])
+        await bot.send_message(chat_id=chat_id, message_thread_id=thread_id,
+                               text=message_text, reply_markup=keyboard,
+                               disable_web_page_preview=True)
+        await finish_purchase_topic_notification(order_id, "SENT")
+        log.info("Purchase topic notification sent for order %s", order_id)
+        return True
+    except Exception:
+        # Do not retry automatically: a network timeout may occur after Telegram
+        # accepted the post, and retrying could create a duplicate group message.
+        await finish_purchase_topic_notification(order_id, "FAILED")
+        log.exception("Purchase topic notification failed for order %s", order_id)
+        return False
 
 async def transition_screen(call: CallbackQuery, text: str, reply_markup=None):
     """Replace a clicked navigation screen without touching delivery messages."""
@@ -650,6 +727,8 @@ async def adminshops_generate_for_order(order):
         if completed:
             latest_plan=await get_plan(completed["plan_id"]) if completed.get("plan_id") else plan
             await bot.send_message(completed["user_id"],success_message(latest_plan["product_name"] if latest_plan else "Product",completed["duration"],completed["quantity"],completed["key_text"]))
+            latest_order = await get_order(order["order_id"])
+            await send_purchase_topic_notification(latest_order, latest_plan["product_name"] if latest_plan else "Product")
         return True
 
     launch=result_data.get("launch") if isinstance(result_data.get("launch"),dict) else data.get("launch")
@@ -775,6 +854,8 @@ async def wallet_pay(call:CallbackQuery):
                 await call.message.answer("Your wallet payment was already returned.")
         else:
             await call.message.answer(success_message(result['product_name'],result['duration'],result['quantity'],result['key_text']))
+            paid_order = await get_order(result.get("order_id")) if result.get("order_id") else None
+            await send_purchase_topic_notification(paid_order, result['product_name'])
     except ValueError as e:
         await call.message.answer(f"❌ {html.escape(str(e))}")
     except Exception:
@@ -1824,6 +1905,8 @@ async def admin_button_input(message:Message,state:FSMContext):
             else:
                 plan=await get_plan(completed["plan_id"]) if completed.get("plan_id") else None
                 await bot.send_message(completed["user_id"],success_message(plan["product_name"] if plan else "Product",completed["duration"],completed["quantity"],completed["key_text"]))
+                latest_order = await get_order(order_id)
+                await send_purchase_topic_notification(latest_order, plan["product_name"] if plan else "Product")
                 await admin_log(message.from_user.id,"ADMINSHOPS_MANUAL_DELIVERY",order_id)
                 await message.answer(f"✅ Key delivered to customer for order <code>{html.escape(order_id)}</code>.")
         elif action=="plan_set_adminshops_pid":
