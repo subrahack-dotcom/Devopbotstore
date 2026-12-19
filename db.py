@@ -297,6 +297,10 @@ async def init_db():
             "CREATE INDEX IF NOT EXISTS ix_products_active_category_id ON products (active, category, id)",
             "ALTER TABLE orders ADD COLUMN IF NOT EXISTS adminshops_request_key VARCHAR(100)",
             "ALTER TABLE orders ADD COLUMN IF NOT EXISTS adminshops_note TEXT",
+            # Some older databases have an orders table without product_id.
+            # Add it as nullable so historical orders remain intact and can be
+            # associated with a product later if the mapping is known.
+            "ALTER TABLE orders ADD COLUMN IF NOT EXISTS product_id INTEGER REFERENCES products(id)",
             # Legacy Railway databases may have an orders table without status.
             # Add it with a safe default before altering its type or building indexes.
             "ALTER TABLE orders ADD COLUMN IF NOT EXISTS status VARCHAR(32) NOT NULL DEFAULT 'PENDING'",
