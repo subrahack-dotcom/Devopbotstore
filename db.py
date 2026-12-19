@@ -286,10 +286,15 @@ async def init_db():
             "CREATE TABLE IF NOT EXISTS purchase_topic_notifications (order_id VARCHAR(64) PRIMARY KEY, status VARCHAR(16) NOT NULL DEFAULT 'SENDING', created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())",
             "ALTER TABLE products ADD COLUMN IF NOT EXISTS category VARCHAR(100) NOT NULL DEFAULT 'Other Products'",
             "ALTER TABLE products ADD COLUMN IF NOT EXISTS game VARCHAR(80) NOT NULL DEFAULT 'Free Fire'",
+            # Older Railway databases may predate these model columns. Add them
+            # before creating indexes that reference them; CREATE TABLE IF NOT EXISTS
+            # does not modify an already-existing table.
+            "ALTER TABLE products ADD COLUMN IF NOT EXISTS active BOOLEAN NOT NULL DEFAULT TRUE",
+            "ALTER TABLE products ADD COLUMN IF NOT EXISTS maintenance BOOLEAN NOT NULL DEFAULT FALSE",
+            "ALTER TABLE product_plans ADD COLUMN IF NOT EXISTS active BOOLEAN NOT NULL DEFAULT TRUE",
+            "ALTER TABLE product_plans ADD COLUMN IF NOT EXISTS adminshops_pid VARCHAR(80)",
             "UPDATE products SET game = '__all__'",
             "CREATE INDEX IF NOT EXISTS ix_products_active_category_id ON products (active, category, id)",
-            "ALTER TABLE products ADD COLUMN IF NOT EXISTS maintenance BOOLEAN NOT NULL DEFAULT FALSE",
-            "ALTER TABLE product_plans ADD COLUMN IF NOT EXISTS adminshops_pid VARCHAR(80)",
             "ALTER TABLE orders ADD COLUMN IF NOT EXISTS adminshops_request_key VARCHAR(100)",
             "ALTER TABLE orders ADD COLUMN IF NOT EXISTS adminshops_note TEXT",
             "ALTER TABLE orders ALTER COLUMN status TYPE VARCHAR(32)",
