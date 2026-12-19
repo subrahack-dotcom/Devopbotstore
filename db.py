@@ -186,6 +186,50 @@ class Order(Base):
 
 async def init_db():
     async with engine.begin() as conn:
+        # A previous version of this bot may have created an `orders` table
+        # whose primary key was `id` instead of the current string `order_id`.
+        # `create_all()` does not alter existing tables, and RefundRecord has a
+        # foreign key to orders.order_id. Repair that prerequisite BEFORE
+        # create_all() attempts to create refund_records. Preserve all rows.
+        await conn.execute(text("""
+            DO $$
+            DECLARE
+                has_orders BOOLEAN;
+                has_order_id BOOLEAN;
+                has_id BOOLEAN;
+            BEGIN
+                SELECT to_regclass('orders') IS NOT NULL INTO has_orders;
+                IF has_orders THEN
+                    SELECT EXISTS (
+                        SELECT 1 FROM information_schema.columns
+                        WHERE table_schema = ANY (current_schemas(false))
+                          AND table_name = 'orders' AND column_name = 'order_id'
+                    ) INTO has_order_id;
+
+                    IF NOT has_order_id THEN
+                        ALTER TABLE orders ADD COLUMN order_id VARCHAR(64);
+                    END IF;
+
+                    SELECT EXISTS (
+                        SELECT 1 FROM information_schema.columns
+                        WHERE table_schema = ANY (current_schemas(false))
+                          AND table_name = 'orders' AND column_name = 'id'
+                    ) INTO has_id;
+
+                    IF has_id THEN
+                        EXECUTE 'UPDATE orders SET order_id = ''LEGACY-'' || id::text WHERE order_id IS NULL';
+                    ELSE
+                        -- ctid is unique for each current row and is used only
+                        -- once to assign a stable migration identifier.
+                        EXECUTE 'UPDATE orders SET order_id = ''LEGACY-'' || md5(ctid::text) WHERE order_id IS NULL';
+                    END IF;
+
+                    ALTER TABLE orders ALTER COLUMN order_id SET NOT NULL;
+                    CREATE UNIQUE INDEX IF NOT EXISTS ux_orders_order_id_migration
+                        ON orders (order_id);
+                END IF;
+            END $$;
+        """))
         await conn.run_sync(Base.metadata.create_all)
         # Migrate only the old built-in contact; preserve any custom admin setting.
         await conn.execute(text(
