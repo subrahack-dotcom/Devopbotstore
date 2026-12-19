@@ -271,7 +271,7 @@ async def init_db():
                 END IF;
             END $$;
         """))
-        await conn.execute(text("DROP TABLE IF EXISTS games"))
+        # Keep the legacy games table and its records for backward compatibility.
         # Additive migrations for databases created by the original starter. Existing data is preserved.
         migrations = [
             "ALTER TABLE users ADD COLUMN IF NOT EXISTS wallet_balance NUMERIC(12,2) NOT NULL DEFAULT 0",
@@ -297,6 +297,9 @@ async def init_db():
             "CREATE INDEX IF NOT EXISTS ix_products_active_category_id ON products (active, category, id)",
             "ALTER TABLE orders ADD COLUMN IF NOT EXISTS adminshops_request_key VARCHAR(100)",
             "ALTER TABLE orders ADD COLUMN IF NOT EXISTS adminshops_note TEXT",
+            # Legacy Railway databases may have an orders table without status.
+            # Add it with a safe default before altering its type or building indexes.
+            "ALTER TABLE orders ADD COLUMN IF NOT EXISTS status VARCHAR(32) NOT NULL DEFAULT 'PENDING'",
             "ALTER TABLE orders ALTER COLUMN status TYPE VARCHAR(32)",
             "UPDATE orders SET status = 'ADMINSHOPS_PENDING', adminshops_note = COALESCE(adminshops_note, 'Recovered after bot restart; reconcile supplier request before retrying.') WHERE status = 'ADMINSHOPS_PROCESSING'",
             "ALTER TABLE key_stock ADD COLUMN IF NOT EXISTS plan_id INTEGER REFERENCES product_plans(id)",
